@@ -38,6 +38,8 @@ public final class GatewayTopologyManager implements GatewayClusterResolver, Aut
   private final GatewayTopologyCache topologyCache;
   private final Client placementDriver;
   private final Duration refreshInterval;
+  private final Duration heartbeatGrace;
+  private final double reconciliationJitter;
   private final ConcurrentMap<String, GatewayTopologyActor> actors = new ConcurrentHashMap<>();
   private final ConcurrentMap<String, ActorFuture<ClusterTopology>> inFlightLookups =
       new ConcurrentHashMap<>();
@@ -48,10 +50,28 @@ public final class GatewayTopologyManager implements GatewayClusterResolver, Aut
       final GatewayTopologyCache topologyCache,
       final Client placementDriver,
       final Duration refreshInterval) {
+    this(
+        concurrencyControl,
+        topologyCache,
+        placementDriver,
+        refreshInterval,
+        Duration.ofSeconds(45),
+        0);
+  }
+
+  public GatewayTopologyManager(
+      final ConcurrencyControl concurrencyControl,
+      final GatewayTopologyCache topologyCache,
+      final Client placementDriver,
+      final Duration refreshInterval,
+      final Duration heartbeatGrace,
+      final double reconciliationJitter) {
     this.concurrencyControl = Objects.requireNonNull(concurrencyControl, "concurrencyControl");
     this.topologyCache = Objects.requireNonNull(topologyCache, "topologyCache");
     this.placementDriver = Objects.requireNonNull(placementDriver, "placementDriver");
     this.refreshInterval = Objects.requireNonNull(refreshInterval, "refreshInterval");
+    this.heartbeatGrace = Objects.requireNonNull(heartbeatGrace, "heartbeatGrace");
+    this.reconciliationJitter = reconciliationJitter;
   }
 
   @Override
@@ -179,7 +199,13 @@ public final class GatewayTopologyManager implements GatewayClusterResolver, Aut
     }
     final GatewayTopologyActor actor =
         new GatewayTopologyActor(
-            clusterId, concurrencyControl, topologyCache, placementDriver, refreshInterval);
+            clusterId,
+            concurrencyControl,
+            topologyCache,
+            placementDriver,
+            refreshInterval,
+            heartbeatGrace,
+            reconciliationJitter);
     actor.start();
     return actor;
   }

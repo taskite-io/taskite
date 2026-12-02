@@ -34,6 +34,14 @@ message GetBrokerTopologyRequest {
   string clusterId = 1;
 }
 
+// Opens a stream of committed Broker topology updates for one cluster.
+message WatchBrokerTopologyRequest {
+  // the target Broker cluster identifier
+  string clusterId = 1;
+  // the highest topology position already accepted by the client
+  int64 appliedPosition = 2;
+}
+
 // Describes one Broker's latest observation of a local partition replica.
 message BrokerPartitionElectionState {
   int64 configurationIndex = 1;
@@ -124,8 +132,8 @@ message Partition {
 message BrokerTopology {
   // the Broker cluster identifier
   string clusterId = 1;
-  // the monotonically increasing topology version
-  int64 version = 2;
+  // the stable Broker key namespace for this cluster generation
+  int64 clusterKey = 2;
   // the configured number of Brokers
   int32 clusterSize = 3;
   // the configured number of partitions
@@ -134,10 +142,39 @@ message BrokerTopology {
   int32 replicationFactor = 5;
   // the topology update timestamp in epoch milliseconds
   int64 updatedAtEpochMillis = 6;
+  // the actual PD log position included in this topology snapshot
+  int64 appliedPosition = 7;
+  // the stable digest of normalized topology content
+  string digest = 8;
   // the registered Brokers visible in the topology
-  repeated Broker brokers = 7;
+  repeated Broker brokers = 9;
   // the committed partition placements
-  repeated Partition partitions = 8;
+  repeated Partition partitions = 10;
+}
+
+// Identifies the type of Broker topology update sent on a watch stream.
+enum BrokerTopologyUpdateKind {
+  BROKER_TOPOLOGY_UPDATE_KIND_UNSPECIFIED = 0;
+  BROKER_TOPOLOGY_SNAPSHOT = 1;
+  BROKER_TOPOLOGY_HEARTBEAT = 2;
+  BROKER_TOPOLOGY_UNAVAILABLE = 3;
+  BROKER_TOPOLOGY_DELETED = 4;
+}
+
+// Carries one committed Broker topology update for a cluster.
+message BrokerTopologyUpdate {
+  // the Broker cluster identifier
+  string clusterId = 1;
+  // the stable Broker key namespace for this cluster generation
+  int64 clusterKey = 2;
+  // the actual PD log position applied by this update
+  int64 appliedPosition = 3;
+  // the stable digest of normalized topology content
+  string digest = 4;
+  // the update type
+  BrokerTopologyUpdateKind kind = 5;
+  // the complete topology snapshot for SNAPSHOT updates
+  BrokerTopology topology = 6;
 }
 
 // Opens a stream of committed Placement Driver membership and leadership updates.
@@ -526,7 +563,7 @@ service PlacementDriver {
     NOT_FOUND:
       - the target Broker cluster does not exist
   */
-  rpc WatchBrokerTopology(GetBrokerTopologyRequest) returns (stream BrokerTopology);
+  rpc WatchBrokerTopology(WatchBrokerTopologyRequest) returns (stream BrokerTopologyUpdate);
 
   /*
   Streams committed Placement Driver membership and leadership updates.

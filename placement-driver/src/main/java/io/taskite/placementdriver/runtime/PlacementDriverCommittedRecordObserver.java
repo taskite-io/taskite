@@ -28,6 +28,8 @@ public final class PlacementDriverCommittedRecordObserver
       LoggerFactory.getLogger(PlacementDriverCommittedRecordObserver.class);
 
   private final Executor dispatcher;
+  private final CopyOnWriteArrayList<PlacementDriverCommittedRecordListener> captureListeners =
+      new CopyOnWriteArrayList<>();
   private final CopyOnWriteArrayList<PlacementDriverCommittedRecordListener> listeners =
       new CopyOnWriteArrayList<>();
   private final AtomicBoolean closed = new AtomicBoolean();
@@ -51,10 +53,43 @@ public final class PlacementDriverCommittedRecordObserver
     };
   }
 
+  public PlacementDriverCommittedRecordSubscription subscribeToCapturedRecords(
+      final PlacementDriverCommittedRecordListener listener) {
+    Objects.requireNonNull(listener, "listener");
+    if (closed.get()) {
+      throw new IllegalStateException("committed record observer is closed");
+    }
+    captureListeners.add(listener);
+    final AtomicBoolean subscribed = new AtomicBoolean(true);
+    return () -> {
+      if (subscribed.compareAndSet(true, false)) {
+        captureListeners.remove(listener);
+      }
+    };
+  }
+
   @Override
   public void onProcessed(final LoggedEvent record) {
+    onProcessed(record, 0);
+  }
+
+  @Override
+  public void onProcessed(final LoggedEvent record, final long appliedPosition) {
     if (record != null && !closed.get()) {
-      dispatcher.execute(() -> publishCommittedRecord(new CommittedPlacementDriverRecord(record)));
+      final CommittedPlacementDriverRecord committed =
+          new CommittedPlacementDriverRecord(record, appliedPosition);
+      publishCapturedRecord(committed);
+      dispatcher.execute(() -> publishCommittedRecord(committed));
+    }
+  }
+
+  private void publishCapturedRecord(final CommittedPlacementDriverRecord record) {
+    for (final PlacementDriverCommittedRecordListener listener : captureListeners) {
+      try {
+        listener.onCommittedRecord(record);
+      } catch (final RuntimeException error) {
+        LOG.warn("placement-driver committed record capture listener failed", error);
+      }
     }
   }
 
@@ -81,6 +116,7 @@ public final class PlacementDriverCommittedRecordObserver
   @Override
   public void close() {
     if (closed.compareAndSet(false, true)) {
+      captureListeners.clear();
       listeners.clear();
     }
   }

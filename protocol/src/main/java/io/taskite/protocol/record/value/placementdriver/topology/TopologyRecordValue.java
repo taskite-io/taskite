@@ -27,6 +27,12 @@ public interface TopologyRecordValue extends RecordValue {
 
   long getVersion();
 
+  long getClusterKey();
+
+  long getAppliedPosition();
+
+  String getDigest();
+
   int getClusterSize();
 
   int getPartitionSize();

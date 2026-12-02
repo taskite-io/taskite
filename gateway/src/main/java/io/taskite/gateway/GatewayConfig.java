@@ -31,7 +31,9 @@ public record GatewayConfig(
   public static final Duration DEFAULT_PD_REQUEST_TIMEOUT = Duration.ofSeconds(10);
   public static final int DEFAULT_MAX_RETRIES = 3;
   public static final Duration DEFAULT_MIN_KEEP_ALIVE_INTERVAL = Duration.ofSeconds(30);
-  public static final Duration DEFAULT_TOPOLOGY_REFRESH_INTERVAL = Duration.ofSeconds(5);
+  public static final Duration DEFAULT_TOPOLOGY_RECONCILIATION_INTERVAL = Duration.ofMinutes(5);
+  public static final Duration DEFAULT_TOPOLOGY_HEARTBEAT_GRACE = Duration.ofSeconds(45);
+  public static final double DEFAULT_TOPOLOGY_RECONCILIATION_JITTER = 0.2;
   public static final int DEFAULT_MANAGEMENT_THREADS = 20;
 
   public GatewayConfig {
@@ -60,14 +62,34 @@ public record GatewayConfig(
   }
 
   public record PlacementDriver(
-      String endpoints, Duration requestTimeout, Duration topologyRefreshInterval) {
+      String endpoints,
+      Duration requestTimeout,
+      Duration topologyReconciliationInterval,
+      Duration topologyHeartbeatGrace,
+      double topologyReconciliationJitter) {
+    public PlacementDriver(
+        final String endpoints,
+        final Duration requestTimeout,
+        final Duration topologyReconciliationInterval) {
+      this(
+          endpoints,
+          requestTimeout,
+          topologyReconciliationInterval,
+          DEFAULT_TOPOLOGY_HEARTBEAT_GRACE,
+          DEFAULT_TOPOLOGY_RECONCILIATION_JITTER);
+    }
+
     public PlacementDriver {
       endpoints = endpoints == null ? "" : endpoints.trim();
       validateEndpoints(endpoints);
       requirePositive(requestTimeout, "gateway placement-driver request timeout");
-      requirePositive(topologyRefreshInterval, "gateway topology refresh interval");
-      if (topologyRefreshInterval.compareTo(Duration.ofSeconds(1)) < 0) {
-        throw new IllegalArgumentException("gateway topology refresh interval must be at least 1s");
+      requirePositive(topologyReconciliationInterval, "gateway topology reconciliation interval");
+      requirePositive(topologyHeartbeatGrace, "gateway topology heartbeat grace");
+      if (!Double.isFinite(topologyReconciliationJitter)
+          || topologyReconciliationJitter < 0
+          || topologyReconciliationJitter > 1) {
+        throw new IllegalArgumentException(
+            "gateway topology reconciliation jitter must be finite and between 0 and 1");
       }
     }
   }

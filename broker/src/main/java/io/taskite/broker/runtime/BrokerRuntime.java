@@ -100,6 +100,10 @@ public final class BrokerRuntime implements AutoCloseable {
     return brokerId;
   }
 
+  public long clusterKey() {
+    return clusterKey;
+  }
+
   public int localRaftPort() {
     return localRaftPort;
   }

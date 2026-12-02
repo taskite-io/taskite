@@ -242,7 +242,7 @@ final class BrokerConfigurationTest {
     assertEquals("10.0.0.1:29001", config.registration().placementDrivers());
     assertEquals(Duration.ofSeconds(2), config.registration().renewInterval());
     assertEquals(Duration.ofSeconds(40), config.registration().renewalTimeout());
-    assertEquals(Duration.ofSeconds(6), config.registration().topologyRefreshInterval());
+    assertEquals(Duration.ofSeconds(6), config.registration().topologyReconciliationInterval());
     assertEquals(BrokerConfig.Backpressure.defaults(), config.registration().backpressure());
     assertEquals(Duration.ofMinutes(2), config.snapshot().interval());
     assertEquals(DataSize.ofMegabytes(64).toBytes(), config.snapshot().logSizeThresholdBytes());
@@ -370,16 +370,18 @@ final class BrokerConfigurationTest {
         .addFirst(
             new SystemEnvironmentPropertySource(
                 "registration-environment",
-                Map.of(
-                    "TASKITE_BROKER_CLUSTER_CLUSTER_ID", "cluster-a",
-                    "TASKITE_BROKER_REGISTRATION_PLACEMENT_DRIVERS", "pd.internal:26501",
-                    "TASKITE_BROKER_REGISTRATION_RENEW_INTERVAL", "2s",
-                    "TASKITE_BROKER_REGISTRATION_RENEWAL_TIMEOUT", "40s",
-                    "TASKITE_BROKER_REGISTRATION_TOPOLOGY_REFRESH_INTERVAL", "6s",
-                    "TASKITE_BROKER_REGISTRATION_BACKPRESSURE_MIN_DELAY", "25ms",
-                    "TASKITE_BROKER_REGISTRATION_BACKPRESSURE_MAX_DELAY", "500ms",
-                    "TASKITE_BROKER_REGISTRATION_BACKPRESSURE_BACKOFF_FACTOR", "2",
-                    "TASKITE_BROKER_REGISTRATION_BACKPRESSURE_JITTER_FACTOR", "0.2")));
+                Map.ofEntries(
+                    Map.entry("TASKITE_BROKER_CLUSTER_CLUSTER_ID", "cluster-a"),
+                    Map.entry("TASKITE_BROKER_REGISTRATION_PLACEMENT_DRIVERS", "pd.internal:26501"),
+                    Map.entry("TASKITE_BROKER_REGISTRATION_RENEW_INTERVAL", "2s"),
+                    Map.entry("TASKITE_BROKER_REGISTRATION_RENEWAL_TIMEOUT", "40s"),
+                    Map.entry("TASKITE_BROKER_REGISTRATION_TOPOLOGY_RECONCILIATION_INTERVAL", "6s"),
+                    Map.entry("TASKITE_BROKER_REGISTRATION_TOPOLOGY_HEARTBEAT_GRACE", "50s"),
+                    Map.entry("TASKITE_BROKER_REGISTRATION_TOPOLOGY_RECONCILIATION_JITTER", "0.3"),
+                    Map.entry("TASKITE_BROKER_REGISTRATION_BACKPRESSURE_MIN_DELAY", "25ms"),
+                    Map.entry("TASKITE_BROKER_REGISTRATION_BACKPRESSURE_MAX_DELAY", "500ms"),
+                    Map.entry("TASKITE_BROKER_REGISTRATION_BACKPRESSURE_BACKOFF_FACTOR", "2"),
+                    Map.entry("TASKITE_BROKER_REGISTRATION_BACKPRESSURE_JITTER_FACTOR", "0.2"))));
     for (final var source :
         new YamlPropertySourceLoader()
             .load("application-broker", new ClassPathResource("application-broker.yaml"))) {
@@ -390,7 +392,9 @@ final class BrokerConfigurationTest {
     assertEquals("pd.internal:26501", registration.placementDrivers());
     assertEquals(Duration.ofSeconds(2), registration.renewInterval());
     assertEquals(Duration.ofSeconds(40), registration.renewalTimeout());
-    assertEquals(Duration.ofSeconds(6), registration.topologyRefreshInterval());
+    assertEquals(Duration.ofSeconds(6), registration.topologyReconciliationInterval());
+    assertEquals(Duration.ofSeconds(50), registration.topologyHeartbeatGrace());
+    assertEquals(0.3, registration.topologyReconciliationJitter());
     assertEquals(
         new BrokerConfig.Backpressure(Duration.ofMillis(25), Duration.ofMillis(500), 2, 0.2),
         registration.backpressure());

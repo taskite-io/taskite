@@ -37,7 +37,9 @@ public final class GatewayRoutingStep implements GatewayStartupStep {
             context.runtime().concurrencyControl(),
             topologyCache,
             context.placementDriverClient(),
-            context.config().placementDriver().topologyRefreshInterval());
+            context.config().placementDriver().topologyReconciliationInterval(),
+            context.config().placementDriver().topologyHeartbeatGrace(),
+            context.config().placementDriver().topologyReconciliationJitter());
     context.topologyManager(topologyManager);
 
     final GatewayBrokerRouter router = new GatewayBrokerRouter(topologyCache);

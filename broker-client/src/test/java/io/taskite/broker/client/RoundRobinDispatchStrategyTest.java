@@ -119,6 +119,8 @@ final class RoundRobinDispatchStrategyTest {
     return new ClusterTopology(
         "demo",
         1,
+        1,
+        "topology-1",
         partitions.size(),
         1,
         partitions,

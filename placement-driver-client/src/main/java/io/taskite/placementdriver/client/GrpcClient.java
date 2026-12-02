@@ -21,6 +21,7 @@ import io.taskite.placementdriver.client.mapper.PlacementDriverResponseMapper;
 import io.taskite.placementdriver.client.response.ClusterConfig;
 import io.taskite.placementdriver.client.topology.BrokerTopologyWatch;
 import io.taskite.placementdriver.client.topology.PlacementDriverTopologyWatch;
+import io.taskite.placementdriver.client.topology.TopologyEndpointSelector;
 import io.taskite.placementdriver.protocol.BrokerTopology;
 import io.taskite.placementdriver.protocol.CreateTimerSubscriptionRequest;
 import io.taskite.placementdriver.protocol.CreateTimerSubscriptionResponse;
@@ -70,6 +71,7 @@ public final class GrpcClient implements Client {
       new ConcurrentHashMap<>();
   private final Set<BrokerTopologyWatch> brokerTopologyWatches = ConcurrentHashMap.newKeySet();
   private final ActorSchedulingService schedulingService;
+  private final TopologyEndpointSelector topologyEndpointSelector;
   private volatile Endpoint leaderHint;
   private volatile PlacementDriverTopology placementDriverTopology;
   private PlacementDriverTopologyWatch placementDriverTopologyWatch;
@@ -108,6 +110,7 @@ public final class GrpcClient implements Client {
       channelsByEndpoint.put(endpoint, channel);
     }
     channels = List.copyOf(configuredChannels);
+    topologyEndpointSelector = new TopologyEndpointSelector(this.endpoints);
     this.schedulingService = schedulingService;
     startPlacementDriverTopologyWatch();
   }
@@ -156,7 +159,11 @@ public final class GrpcClient implements Client {
     Objects.requireNonNull(listener, "listener");
     final BrokerTopologyWatch watch =
         new BrokerTopologyWatch(
-            channels, request, listener, WATCH_RECONNECT_DELAY_MILLIS, watchSchedulingService());
+            () -> topologyWatchChannels(request.getClusterId()),
+            request,
+            listener,
+            WATCH_RECONNECT_DELAY_MILLIS,
+            watchSchedulingService());
     brokerTopologyWatches.add(watch);
     watch.start();
     return () -> {
@@ -374,6 +381,12 @@ public final class GrpcClient implements Client {
       }
     }
     return candidates;
+  }
+
+  private List<ManagedChannel> topologyWatchChannels(final String clusterId) {
+    return topologyEndpointSelector.select(clusterId, placementDriverTopology).stream()
+        .map(this::channel)
+        .toList();
   }
 
   private static boolean isRetryable(final Throwable error) {

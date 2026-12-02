@@ -29,6 +29,9 @@ import java.util.Map;
 public class TopologyRecord extends UnifiedRecordValue implements TopologyRecordValue {
   private String clusterId = "";
   private long version;
+  private long clusterKey;
+  private long appliedPosition;
+  private String digest = "";
   private int clusterSize;
   private int partitionSize;
   private int replicationFactor;
@@ -53,6 +56,36 @@ public class TopologyRecord extends UnifiedRecordValue implements TopologyRecord
 
   public TopologyRecord setVersion(final long version) {
     this.version = version;
+    return this;
+  }
+
+  @Override
+  public long getClusterKey() {
+    return clusterKey;
+  }
+
+  public TopologyRecord setClusterKey(final long clusterKey) {
+    this.clusterKey = clusterKey;
+    return this;
+  }
+
+  @Override
+  public long getAppliedPosition() {
+    return appliedPosition;
+  }
+
+  public TopologyRecord setAppliedPosition(final long appliedPosition) {
+    this.appliedPosition = appliedPosition;
+    return this;
+  }
+
+  @Override
+  public String getDigest() {
+    return digest;
+  }
+
+  public TopologyRecord setDigest(final String digest) {
+    this.digest = digest == null ? "" : digest;
     return this;
   }
 

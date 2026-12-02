@@ -14,9 +14,21 @@
 package io.taskite.placementdriver.client;
 
 import io.taskite.topology.ClusterTopology;
+import io.taskite.topology.TopologyUpdate;
+import io.taskite.topology.TopologyUpdateKind;
 
 public interface TopologyChangeListener {
-  void onTopologyChanged(ClusterTopology topology);
+  default void onTopologyUpdate(final TopologyUpdate update) {
+    if (update.kind() == TopologyUpdateKind.SNAPSHOT) {
+      onTopologyChanged(update.topology());
+    }
+  }
+
+  default void onTopologyChanged(final ClusterTopology topology) {}
 
   default void onTopologyWatchFailed(Throwable error) {}
+
+  default long appliedPosition() {
+    return 0;
+  }
 }

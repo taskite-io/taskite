@@ -39,7 +39,9 @@ final class GatewayConfigurationTest {
     assertEquals(Duration.ofSeconds(30), config.network().minKeepAliveInterval());
     assertEquals("127.0.0.1:26501", config.placementDriver().endpoints());
     assertEquals(Duration.ofSeconds(10), config.placementDriver().requestTimeout());
-    assertEquals(Duration.ofSeconds(5), config.placementDriver().topologyRefreshInterval());
+    assertEquals(
+        GatewayConfig.DEFAULT_TOPOLOGY_RECONCILIATION_INTERVAL,
+        config.placementDriver().topologyReconciliationInterval());
     assertEquals(Duration.ofSeconds(30), config.broker().requestTimeout());
     assertEquals(3, config.broker().maxRetries());
     assertEquals(GatewayConfig.DEFAULT_MANAGEMENT_THREADS, config.threads().management());
@@ -61,7 +63,11 @@ final class GatewayConfigurationTest {
                     Map.entry("taskite.gateway.network.min-keep-alive-interval", "45s"),
                     Map.entry("taskite.gateway.placement-driver.endpoints", "10.0.0.2:26501"),
                     Map.entry("taskite.gateway.placement-driver.request-timeout", "11s"),
-                    Map.entry("taskite.gateway.placement-driver.topology-refresh-interval", "6s"),
+                    Map.entry(
+                        "taskite.gateway.placement-driver.topology-reconciliation-interval", "6s"),
+                    Map.entry("taskite.gateway.placement-driver.topology-heartbeat-grace", "50s"),
+                    Map.entry(
+                        "taskite.gateway.placement-driver.topology-reconciliation-jitter", "0.3"),
                     Map.entry("taskite.gateway.broker.request-timeout", "7s"),
                     Map.entry("taskite.gateway.broker.max-retries", "4"),
                     Map.entry("taskite.gateway.threads.management", "6"),
@@ -79,7 +85,9 @@ final class GatewayConfigurationTest {
     assertEquals(Duration.ofSeconds(45), config.network().minKeepAliveInterval());
     assertEquals("10.0.0.2:26501", config.placementDriver().endpoints());
     assertEquals(Duration.ofSeconds(11), config.placementDriver().requestTimeout());
-    assertEquals(Duration.ofSeconds(6), config.placementDriver().topologyRefreshInterval());
+    assertEquals(Duration.ofSeconds(6), config.placementDriver().topologyReconciliationInterval());
+    assertEquals(Duration.ofSeconds(50), config.placementDriver().topologyHeartbeatGrace());
+    assertEquals(0.3, config.placementDriver().topologyReconciliationJitter());
     assertEquals(Duration.ofSeconds(7), config.broker().requestTimeout());
     assertEquals(4, config.broker().maxRetries());
     assertEquals(6, config.threads().management());
@@ -103,7 +111,9 @@ final class GatewayConfigurationTest {
                     "taskite.gateway.broker.max-retries", "0")));
     final var config = bind(environment);
     assertEquals(Duration.ofSeconds(2), config.placementDriver().requestTimeout());
-    assertEquals(Duration.ofSeconds(5), config.placementDriver().topologyRefreshInterval());
+    assertEquals(
+        GatewayConfig.DEFAULT_TOPOLOGY_RECONCILIATION_INTERVAL,
+        config.placementDriver().topologyReconciliationInterval());
     assertEquals(Duration.ofSeconds(30), config.broker().requestTimeout());
     assertEquals(0, config.broker().maxRetries());
     assertEquals(20, config.threads().management());

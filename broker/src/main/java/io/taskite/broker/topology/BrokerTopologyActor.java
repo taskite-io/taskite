@@ -21,13 +21,22 @@ import io.taskite.placementdriver.client.TopologyChangeListener;
 import io.taskite.scheduler.ConcurrencyControl;
 import io.taskite.scheduler.ScheduledTimer;
 import io.taskite.topology.ClusterTopology;
+import io.taskite.topology.TopologyUpdate;
+import io.taskite.topology.TopologyUpdateKind;
+import java.time.Duration;
+import java.util.Comparator;
+import java.util.List;
+import java.util.Map;
 import java.util.Objects;
+import java.util.TreeMap;
+import java.util.concurrent.ThreadLocalRandom;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 /** Maintains the Broker's committed placement-driver topology view and watch lifecycle. */
 public final class BrokerTopologyActor implements AutoCloseable {
   private static final Logger LOG = LoggerFactory.getLogger(BrokerTopologyActor.class);
+  private static final Duration TOPOLOGY_WATCH_RETRY_DELAY = Duration.ofSeconds(1);
 
   private final BrokerConfig config;
   private final BrokerRuntime runtime;
@@ -38,9 +47,11 @@ public final class BrokerTopologyActor implements AutoCloseable {
   private final Runnable localBrokerRemoved;
   private ScheduledTimer refreshTimer;
   private ScheduledTimer watchRetryTimer;
+  private ScheduledTimer heartbeatTimer;
   private AutoCloseable topologyWatch;
   private ClusterTopology latestTopology;
   private boolean removalCheckInFlight;
+  private long lastTopologySignalNanos;
   private volatile boolean closed;
 
   public BrokerTopologyActor(
@@ -68,6 +79,8 @@ public final class BrokerTopologyActor implements AutoCloseable {
   public void onBrokerRegistered() {
     startTopologyWatch();
     refreshTopology();
+    lastTopologySignalNanos = System.nanoTime();
+    scheduleTopologyHeartbeatCheck();
   }
 
   private void refreshTopology() {
@@ -117,13 +130,19 @@ public final class BrokerTopologyActor implements AutoCloseable {
             config.clusterId(),
             new TopologyChangeListener() {
               @Override
-              public void onTopologyChanged(final ClusterTopology topology) {
+              public void onTopologyUpdate(final TopologyUpdate update) {
                 concurrencyControl.run(
                     () -> {
                       if (!closed) {
-                        observeTopology(topology);
+                        lastTopologySignalNanos = System.nanoTime();
+                        observeTopologyUpdate(update, "stream");
                       }
                     });
+              }
+
+              @Override
+              public long appliedPosition() {
+                return latestTopology == null ? 0 : latestTopology.version();
               }
 
               @Override
@@ -141,13 +160,84 @@ public final class BrokerTopologyActor implements AutoCloseable {
   }
 
   private void observeTopology(final ClusterTopology topology) {
+    observeTopologyUpdate(TopologyUpdate.snapshot(topology), "reconciliation");
+  }
+
+  private void observeTopologyUpdate(final TopologyUpdate update, final String source) {
+    if (update.kind() == TopologyUpdateKind.HEARTBEAT) {
+      return;
+    }
+    if (update.kind() != TopologyUpdateKind.SNAPSHOT) {
+      return;
+    }
+    final ClusterTopology topology = update.topology();
+    if (topology.clusterKey() != runtime.clusterKey()) {
+      LOG.warn(
+          "broker {} ignored topology for unexpected cluster key {}",
+          config.brokerId(),
+          topology.clusterKey());
+      return;
+    }
+    if (latestTopology != null) {
+      if (topology.clusterKey() < latestTopology.clusterKey()) {
+        return;
+      }
+      if (latestTopology.clusterKey() == topology.clusterKey()) {
+        if (topology.version() < latestTopology.version()) {
+          return;
+        }
+        if (topology.version() == latestTopology.version()) {
+          if (!latestTopology.digest().equals(topology.digest())) {
+            LOG.error(
+                "broker {} received conflicting topology content at applied position {}",
+                config.brokerId(),
+                topology.version());
+          }
+          return;
+        }
+      }
+    }
+    final ClusterTopology previousTopology = latestTopology;
     latestTopology = topology;
     runtime.updateTopology(topology);
+    LOG.debug(
+        "broker {} accepted topology update: clusterId={}, clusterKey={}, appliedPosition={}, "
+            + "digest={}, source={}",
+        config.brokerId(),
+        topology.clusterId(),
+        topology.clusterKey(),
+        topology.version(),
+        topology.digest(),
+        source);
     if (isLocalRemovalCandidate(topology)) {
       confirmLocalRemoval();
-    } else {
+    } else if (localPartitionAssignmentChanged(previousTopology, topology)) {
       topologyObserved.run();
     }
+  }
+
+  private boolean localPartitionAssignmentChanged(
+      final ClusterTopology previous, final ClusterTopology current) {
+    return previous == null
+        || !localPartitionAssignments(previous).equals(localPartitionAssignments(current));
+  }
+
+  private List<LocalPartitionAssignment> localPartitionAssignments(final ClusterTopology topology) {
+    return topology.partitions().stream()
+        .filter(
+            partition ->
+                partition.voters().contains(config.brokerId())
+                    || partition.learners().contains(config.brokerId()))
+        .map(
+            partition ->
+                new LocalPartitionAssignment(
+                    partition.partitionId(),
+                    partition.voters().stream().sorted().toList(),
+                    partition.learners().stream().sorted().toList(),
+                    Map.copyOf(new TreeMap<>(partition.priorities())),
+                    partition.recoveryEpoch()))
+        .sorted(Comparator.comparingInt(LocalPartitionAssignment::partitionId))
+        .toList();
   }
 
   private boolean isLocalRemovalCandidate(final ClusterTopology topology) {
@@ -217,8 +307,7 @@ public final class BrokerTopologyActor implements AutoCloseable {
       refreshTimer.cancel();
     }
     refreshTimer =
-        concurrencyControl.schedule(
-            config.registration().topologyRefreshInterval(), this::refreshTopology);
+        concurrencyControl.schedule(topologyReconciliationDelay(), this::refreshTopology);
   }
 
   private void scheduleTopologyWatchRetry() {
@@ -229,8 +318,44 @@ public final class BrokerTopologyActor implements AutoCloseable {
       watchRetryTimer.cancel();
     }
     watchRetryTimer =
+        concurrencyControl.schedule(TOPOLOGY_WATCH_RETRY_DELAY, this::startTopologyWatch);
+  }
+
+  private void scheduleTopologyHeartbeatCheck() {
+    if (closed) {
+      return;
+    }
+    if (heartbeatTimer != null) {
+      heartbeatTimer.cancel();
+    }
+    heartbeatTimer =
         concurrencyControl.schedule(
-            config.registration().topologyRefreshInterval(), this::startTopologyWatch);
+            config.registration().topologyHeartbeatGrace(),
+            () -> {
+              if (closed) {
+                return;
+              }
+              final long elapsedNanos = System.nanoTime() - lastTopologySignalNanos;
+              if (elapsedNanos >= config.registration().topologyHeartbeatGrace().toNanos()) {
+                LOG.warn(
+                    "broker {} topology watch heartbeat timed out; reconnecting",
+                    config.brokerId());
+                closeTopologyWatch();
+                startTopologyWatch();
+                refreshTopology();
+              }
+              scheduleTopologyHeartbeatCheck();
+            });
+  }
+
+  private Duration topologyReconciliationDelay() {
+    final Duration interval = config.registration().topologyReconciliationInterval();
+    final double jitter = config.registration().topologyReconciliationJitter();
+    if (jitter == 0) {
+      return interval;
+    }
+    final double factor = ThreadLocalRandom.current().nextDouble(1 - jitter, 1 + jitter);
+    return Duration.ofMillis(Math.max(1, Math.round(interval.toMillis() * factor)));
   }
 
   private static boolean requiresRegistration(final Throwable error) {
@@ -251,6 +376,9 @@ public final class BrokerTopologyActor implements AutoCloseable {
     if (watchRetryTimer != null) {
       watchRetryTimer.cancel();
     }
+    if (heartbeatTimer != null) {
+      heartbeatTimer.cancel();
+    }
     closeTopologyWatch();
   }
 
@@ -266,4 +394,11 @@ public final class BrokerTopologyActor implements AutoCloseable {
       topologyWatch = null;
     }
   }
+
+  private record LocalPartitionAssignment(
+      int partitionId,
+      List<String> voters,
+      List<String> learners,
+      Map<String, Integer> priorities,
+      long recoveryEpoch) {}
 }

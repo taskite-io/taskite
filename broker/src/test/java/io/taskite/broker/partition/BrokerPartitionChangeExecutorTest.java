@@ -77,6 +77,8 @@ final class BrokerPartitionChangeExecutorTest {
               "demo",
               1,
               1,
+              "creating-1",
+              1,
               3,
               List.of(
                   new Partition(
@@ -666,6 +668,8 @@ final class BrokerPartitionChangeExecutorTest {
               "demo",
               1,
               1,
+              "topology-1",
+              1,
               2,
               List.of(
                   new Partition(
@@ -715,7 +719,9 @@ final class BrokerPartitionChangeExecutorTest {
       final ClusterTopology incomplete =
           new ClusterTopology(
               "demo",
+              1,
               2,
+              "incomplete-2",
               1,
               2,
               complete.partitions(),
@@ -1018,7 +1024,9 @@ final class BrokerPartitionChangeExecutorTest {
       final int broker1RaftPort) {
     return new ClusterTopology(
         "demo",
+        1,
         version,
+        "topology-" + version,
         1,
         2,
         List.of(

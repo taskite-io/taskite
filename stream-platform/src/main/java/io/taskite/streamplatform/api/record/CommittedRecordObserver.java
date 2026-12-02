@@ -19,6 +19,10 @@ import io.taskite.streamplatform.logstream.LoggedEvent;
 public interface CommittedRecordObserver {
   void onProcessed(LoggedEvent record);
 
+  default void onProcessed(final LoggedEvent record, final long appliedPosition) {
+    onProcessed(record);
+  }
+
   void onFailure(LoggedEvent record, Throwable error);
 
   static CommittedRecordObserver noop() {

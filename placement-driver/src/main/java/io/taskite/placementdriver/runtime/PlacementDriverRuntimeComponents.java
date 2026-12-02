@@ -19,10 +19,12 @@ import io.taskite.cluster.raft.RaftRole;
 import io.taskite.placementdriver.PlacementDriverConfiguration;
 import io.taskite.placementdriver.PlacementDriverPeer;
 import io.taskite.placementdriver.api.PlacementDriverEndpointManager;
+import io.taskite.placementdriver.broker.topology.BrokerTopologyCalculationException;
 import io.taskite.placementdriver.broker.topology.BrokerTopologyCalculator;
 import io.taskite.placementdriver.broker.topology.BrokerTopologyCommittedRecordListener;
 import io.taskite.placementdriver.broker.topology.BrokerTopologyWatchListener;
 import io.taskite.placementdriver.broker.topology.BrokerTopologyWatchPublisher;
+import io.taskite.placementdriver.broker.topology.TopologyStreamMetrics;
 import io.taskite.placementdriver.metrics.PlacementDriverMetrics;
 import io.taskite.placementdriver.state.immutable.ProcessingState;
 import io.taskite.placementdriver.worker.registry.WorkerRegistration;
@@ -34,6 +36,7 @@ import io.taskite.scheduler.future.ActorFuture;
 import io.taskite.topology.ClusterTopology;
 import io.taskite.topology.MemberRole;
 import io.taskite.topology.RegistrationStatus;
+import io.taskite.topology.TopologyUpdate;
 import io.taskite.util.HostPort;
 import java.time.Duration;
 import java.time.Instant;
@@ -55,8 +58,7 @@ public final class PlacementDriverRuntimeComponents
   private final PlacementDriverRaftRuntime raftRuntime;
   private final ProcessingState processingState;
   private final BrokerTopologyCalculator brokerTopologyCalculator;
-  private final BrokerTopologyWatchPublisher brokerTopologyWatchPublisher =
-      new BrokerTopologyWatchPublisher();
+  private final BrokerTopologyWatchPublisher brokerTopologyWatchPublisher;
   private final PlacementDriverClusterTopologyWatchPublisher clusterTopologyWatchPublisher =
       new PlacementDriverClusterTopologyWatchPublisher();
   private final PlacementDriverClusterLeadershipListener clusterLeadershipListener;
@@ -64,6 +66,7 @@ public final class PlacementDriverRuntimeComponents
   private final List<PlacementDriverCommittedRecordSubscription> committedRecordSubscriptions;
   private final PlacementDriverMetrics metrics;
   private ScheduledTimer metricsRefreshTimer;
+  private ScheduledTimer topologyHeartbeatTimer;
   private boolean closed;
 
   public PlacementDriverRuntimeComponents(
@@ -91,6 +94,12 @@ public final class PlacementDriverRuntimeComponents
     this.concurrencyControl = concurrencyControl;
     this.raftRuntime = raftRuntime;
     processingState = raftRuntime.processingState();
+    brokerTopologyWatchPublisher =
+        new BrokerTopologyWatchPublisher(
+            concurrencyControl::run,
+            meterRegistry == null
+                ? TopologyStreamMetrics.noop()
+                : new TopologyStreamMetrics(meterRegistry, config.nodeId()));
     metrics =
         meterRegistry == null
             ? null
@@ -137,7 +146,7 @@ public final class PlacementDriverRuntimeComponents
     final PlacementDriverCommittedRecordObserver observer = raftRuntime.committedRecordObserver();
     final List<PlacementDriverCommittedRecordSubscription> subscriptions = new ArrayList<>();
     subscriptions.add(
-        observer.subscribeToCommittedRecords(
+        observer.subscribeToCapturedRecords(
             new BrokerTopologyCommittedRecordListener(
                 brokerTopologyCalculator, brokerTopologyWatchPublisher)));
     subscriptions.add(
@@ -164,6 +173,7 @@ public final class PlacementDriverRuntimeComponents
   public ActorFuture<Void> start() {
     final ActorFuture<Void> registered = memberRegistrationActor.start();
     refreshMetrics();
+    scheduleTopologyHeartbeat();
     final ActorFuture<Void> initialized = clusterLeadershipListener.initializeClusterLeadership();
     return registered.thenCompose(ignored -> initialized);
   }
@@ -174,18 +184,16 @@ public final class PlacementDriverRuntimeComponents
 
   public AutoCloseable watchBrokerTopology(
       final String clusterId,
-      final Consumer<ClusterTopology> topologyListener,
-      final Consumer<String> unavailableListener) {
+      final long appliedPosition,
+      final Consumer<TopologyUpdate> topologyListener) {
+    final long clusterKey = brokerTopologyCalculator.clusterKey(clusterId);
     final BrokerTopologyWatchListener listener =
         new BrokerTopologyWatchListener() {
           @Override
-          public void onBrokerTopology(final ClusterTopology topology) {
-            topologyListener.accept(topology);
-          }
-
-          @Override
-          public void onBrokerTopologyUnavailable(final String unavailableClusterId) {
-            unavailableListener.accept(unavailableClusterId);
+          public void onBrokerTopologyUpdate(final TopologyUpdate update) {
+            if (update.appliedPosition() >= appliedPosition) {
+              topologyListener.accept(update);
+            }
           }
         };
     final AutoCloseable subscription =
@@ -193,12 +201,27 @@ public final class PlacementDriverRuntimeComponents
     concurrencyControl.run(
         () -> {
           try {
-            listener.onBrokerTopology(currentTopology(clusterId));
-          } catch (final RuntimeException ignored) {
-            // A later committed topology update will push the first available snapshot.
+            final TopologyUpdate update =
+                TopologyUpdate.snapshot(
+                    currentTopology(clusterId, raftRuntime.nodeSnapshot().lastApplied()));
+            brokerTopologyWatchPublisher.publishBrokerTopology(update.topology());
+            if (update.appliedPosition() >= appliedPosition) {
+              listener.onBrokerTopologyUpdate(update);
+            }
+          } catch (final BrokerTopologyCalculationException ignored) {
+            topologyListener.accept(
+                TopologyUpdate.unavailable(
+                    clusterId, clusterKey, raftRuntime.nodeSnapshot().lastApplied(), ""));
           }
         });
     return subscription;
+  }
+
+  public ActorFuture<TopologyUpdate> currentBrokerTopology(final String clusterId) {
+    return concurrencyControl.call(
+        () ->
+            TopologyUpdate.snapshot(
+                currentTopology(clusterId, raftRuntime.nodeSnapshot().lastApplied())));
   }
 
   public AutoCloseable watchPlacementDriverTopology(
@@ -278,6 +301,10 @@ public final class PlacementDriverRuntimeComponents
       metricsRefreshTimer.cancel();
       metricsRefreshTimer = null;
     }
+    if (topologyHeartbeatTimer != null) {
+      topologyHeartbeatTimer.cancel();
+      topologyHeartbeatTimer = null;
+    }
     memberRegistrationActor.close();
     clusterLeadershipListener.close();
     brokerTopologyWatchPublisher.close();
@@ -287,8 +314,27 @@ public final class PlacementDriverRuntimeComponents
     }
   }
 
-  private ClusterTopology currentTopology(final String clusterId) {
-    return brokerTopologyCalculator.calculateBrokerTopology(clusterId, Instant.EPOCH);
+  private ClusterTopology currentTopology(final String clusterId, final long appliedPosition) {
+    return brokerTopologyCalculator.calculateBrokerTopology(
+        clusterId, appliedPosition, Instant.EPOCH);
+  }
+
+  private void scheduleTopologyHeartbeat() {
+    if (closed) {
+      return;
+    }
+    if (topologyHeartbeatTimer != null) {
+      topologyHeartbeatTimer.cancel();
+    }
+    topologyHeartbeatTimer =
+        concurrencyControl.schedule(
+            config.topologyStream().heartbeatInterval(),
+            () -> {
+              if (!closed) {
+                brokerTopologyWatchPublisher.publishTopologyHeartbeats();
+                scheduleTopologyHeartbeat();
+              }
+            });
   }
 
   private MemberTopologyRecord localPlacementDriverTopology() {

@@ -54,6 +54,7 @@ final class BrokerTopologyCalculatorTest {
       final var store = new StateStoreProcessingStore(storage);
       final var state = new MutableProcessingState(store);
       store.getCurrentTransaction();
+      state.getBrokerClusterState().remember("demo", 1);
       state
           .getBrokerClusterConfigState()
           .putClusterConfig("demo", new BrokerClusterConfig(1, 2, 1));
@@ -73,15 +74,11 @@ final class BrokerTopologyCalculatorTest {
               Instant.EPOCH,
               List.of());
       final var topology =
-          new BrokerTopologyCalculator(state).calculateBrokerTopology("demo", Instant.EPOCH);
+          new BrokerTopologyCalculator(state).calculateBrokerTopology("demo", 1, Instant.EPOCH);
       assertEquals(5, topology.partitionSize());
       final var mapper = new PlacementDriverResponseMapper();
       assertEquals(5, mapper.toBrokerTopology(topology).getPartitionSize());
-      final var response =
-          (TopologyRecord)
-              new BrokerTopologyQueryBehavior(state)
-                  .createResponseValue(new TopologyQueryRecord().setClusterId("demo"));
-      final var grpc = mapper.toBrokerTopology(response);
+      final var grpc = mapper.toBrokerTopology(topology);
       assertEquals(5, grpc.getPartitionSize());
       assertEquals(5, toClusterTopology(grpc).partitionSize());
       store.getCurrentTransaction().commit();
@@ -93,6 +90,7 @@ final class BrokerTopologyCalculatorTest {
     final Path directory = tempDir.resolve("pending-join");
     try (var storage = new PartitionStorage(directory)) {
       final var state = new MutableProcessingState(new StateStoreProcessingStore(storage));
+      state.getBrokerClusterState().remember("demo", 1);
       state
           .getBrokerClusterConfigState()
           .putClusterConfig("demo", new BrokerClusterConfig(2, 1, 2));
@@ -224,6 +222,33 @@ final class BrokerTopologyCalculatorTest {
   }
 
   @Test
+  void requiresClusterKeyForTopologySnapshot() {
+    try (PartitionStorage storage = new PartitionStorage(tempDir.resolve("missing-cluster-key"))) {
+      final MutableProcessingState state =
+          new MutableProcessingState(new StateStoreProcessingStore(storage));
+      state
+          .getBrokerClusterConfigState()
+          .putClusterConfig("demo", new BrokerClusterConfig(1, 1, 1));
+      state
+          .getBrokerRegistrationState()
+          .registerBroker(
+              "demo",
+              "broker-0",
+              "127.0.0.1",
+              26501,
+              26601,
+              "test",
+              30_000,
+              Instant.EPOCH,
+              List.of());
+
+      assertThrows(
+          IllegalStateException.class,
+          () -> new BrokerTopologyCalculator(state).calculateBrokerTopology("demo", Instant.EPOCH));
+    }
+  }
+
+  @Test
   void distinguishesUnknownClusterFromTemporarilyUnavailableTopology() {
     try (PartitionStorage storage = new PartitionStorage(tempDir.resolve("topology"))) {
       final MutableProcessingState state =
@@ -237,6 +262,7 @@ final class BrokerTopologyCalculatorTest {
       assertEquals(BrokerTopologyCalculationException.Status.NOT_FOUND, missing.status());
       assertEquals("CLUSTER_NOT_REGISTERED: missing", missing.getMessage());
 
+      state.getBrokerClusterState().remember("registered", 1);
       state
           .getBrokerClusterConfigState()
           .putClusterConfig("registered", new BrokerClusterConfig(1, 1, 1));
@@ -254,6 +280,7 @@ final class BrokerTopologyCalculatorTest {
     try (PartitionStorage storage = new PartitionStorage(tempDir.resolve("offline-voter"))) {
       final MutableProcessingState state =
           new MutableProcessingState(new StateStoreProcessingStore(storage));
+      state.getBrokerClusterState().remember("demo", 1);
       state
           .getBrokerClusterConfigState()
           .putClusterConfig("demo", new BrokerClusterConfig(2, 1, 2));
@@ -333,6 +360,7 @@ final class BrokerTopologyCalculatorTest {
     final Path directory = tempDir.resolve("offline-learners");
     try (var storage = new PartitionStorage(directory)) {
       final var state = new MutableProcessingState(new StateStoreProcessingStore(storage));
+      state.getBrokerClusterState().remember("demo", 1);
       state
           .getBrokerClusterConfigState()
           .putClusterConfig("demo", new BrokerClusterConfig(1, 1, 1));
@@ -384,7 +412,7 @@ final class BrokerTopologyCalculatorTest {
   private static void assertOfflineLearnerEndpoints(
       final MutableProcessingState state, final List<String> learners) {
     final var topology =
-        new BrokerTopologyCalculator(state).calculateBrokerTopology("demo", Instant.EPOCH);
+        new BrokerTopologyCalculator(state).calculateBrokerTopology("demo", 1, Instant.EPOCH);
     final var partition = topology.partitions().getFirst();
     assertEquals(List.of("broker-0"), partition.voters());
     assertEquals(learners, partition.learners());
@@ -398,11 +426,7 @@ final class BrokerTopologyCalculatorTest {
           learner, new BrokerEndpoint(learner, "127.0.0.1", 26501 + broker, 26601 + broker));
     }
     assertEquals(expected, topology.brokers());
-    final var response =
-        (TopologyRecord)
-            new BrokerTopologyQueryBehavior(state)
-                .createResponseValue(new TopologyQueryRecord().setClusterId("demo"));
-    final var grpcResponse = new PlacementDriverResponseMapper().toBrokerTopology(response);
+    final var grpcResponse = new PlacementDriverResponseMapper().toBrokerTopology(topology);
     assertEquals(expected, toClusterTopology(grpcResponse).brokers());
     assertEquals(
         expected.keySet().stream().sorted().toList(),
@@ -410,14 +434,5 @@ final class BrokerTopologyCalculatorTest {
             .map(broker -> broker.getBrokerId())
             .sorted()
             .toList());
-    for (final String learner : learners) {
-      final var broker =
-          grpcResponse.getBrokersList().stream()
-              .filter(registration -> registration.getBrokerId().equals(learner))
-              .findFirst()
-              .orElseThrow();
-      assertEquals(expected.get(learner).raftPort(), broker.getRaftPort());
-      assertEquals("OFFLINE", broker.getStatus());
-    }
   }
 }

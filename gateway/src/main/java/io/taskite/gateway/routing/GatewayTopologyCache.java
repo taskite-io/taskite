@@ -14,6 +14,8 @@
 package io.taskite.gateway.routing;
 
 import io.taskite.topology.ClusterTopology;
+import io.taskite.topology.TopologyUpdate;
+import io.taskite.topology.TopologyUpdateKind;
 import java.util.Collections;
 import java.util.LinkedHashSet;
 import java.util.Map;
@@ -26,24 +28,64 @@ import java.util.concurrent.ConcurrentHashMap;
 /** Concurrent per-cluster read model used by request routing and topology actors. */
 public final class GatewayTopologyCache {
   private final Map<String, ClusterTopology> topologies = new ConcurrentHashMap<>();
+  private final Map<String, TopologyWatermark> watermarks = new ConcurrentHashMap<>();
 
-  public void update(final ClusterTopology newTopology) {
+  public boolean update(final ClusterTopology newTopology) {
     final ClusterTopology topology = Objects.requireNonNull(newTopology, "newTopology");
-    update(topology.clusterId(), topology);
+    return update(topology.clusterId(), topology);
   }
 
-  public void update(final String clusterId, final ClusterTopology newTopology) {
+  public synchronized boolean update(final String clusterId, final ClusterTopology newTopology) {
+    return apply(TopologyUpdate.snapshot(newTopology), clusterId);
+  }
+
+  public synchronized boolean apply(final TopologyUpdate update) {
+    return apply(update, update.clusterId());
+  }
+
+  private boolean apply(final TopologyUpdate update, final String clusterId) {
     final String expectedClusterId = requireClusterId(clusterId);
-    final ClusterTopology topology = Objects.requireNonNull(newTopology, "newTopology");
-    if (!expectedClusterId.equals(topology.clusterId())) {
+    final TopologyUpdate currentUpdate = Objects.requireNonNull(update, "update");
+    if (!expectedClusterId.equals(currentUpdate.clusterId())) {
       throw new IllegalArgumentException(
           "placement-driver returned topology for cluster `"
-              + topology.clusterId()
+              + currentUpdate.clusterId()
               + "` while `"
               + expectedClusterId
               + "` was requested");
     }
-    topologies.put(expectedClusterId, topology);
+    final TopologyWatermark current = watermarks.get(expectedClusterId);
+    if (current != null) {
+      if (currentUpdate.clusterKey() < current.clusterKey()) {
+        return false;
+      }
+      if (current.clusterKey() == currentUpdate.clusterKey()) {
+        if (current.appliedPosition() > currentUpdate.appliedPosition()) {
+          return false;
+        }
+        if (current.appliedPosition() == currentUpdate.appliedPosition()) {
+          if (!current.digest().equals(currentUpdate.digest())) {
+            throw new IllegalStateException(
+                "placement-driver returned conflicting topology content at applied position "
+                    + currentUpdate.appliedPosition()
+                    + " for cluster `"
+                    + expectedClusterId
+                    + "`");
+          }
+          return false;
+        }
+      }
+    }
+    watermarks.put(
+        expectedClusterId,
+        new TopologyWatermark(
+            currentUpdate.clusterKey(), currentUpdate.appliedPosition(), currentUpdate.digest()));
+    if (currentUpdate.kind() == TopologyUpdateKind.SNAPSHOT) {
+      topologies.put(expectedClusterId, currentUpdate.topology());
+    } else if (currentUpdate.kind() != TopologyUpdateKind.HEARTBEAT) {
+      topologies.remove(expectedClusterId);
+    }
+    return true;
   }
 
   public Optional<ClusterTopology> find(final String clusterId) {
@@ -74,4 +116,6 @@ public final class GatewayTopologyCache {
     }
     return clusterId;
   }
+
+  private record TopologyWatermark(long clusterKey, long appliedPosition, String digest) {}
 }

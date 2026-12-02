@@ -43,6 +43,7 @@ public final class PlacementDriverConfiguration {
   public static final Duration DEFAULT_BROKER_LEASE_TIMEOUT = Duration.ofSeconds(30);
   public static final Duration DEFAULT_WORKER_LEASE_TIMEOUT = Duration.ofSeconds(30);
   public static final Duration DEFAULT_WORKER_OFFLINE_RETENTION = Duration.ofMinutes(10);
+  public static final Duration DEFAULT_TOPOLOGY_STREAM_HEARTBEAT_INTERVAL = Duration.ofSeconds(15);
   public static final Duration DEFAULT_SNAPSHOT_INTERVAL = SnapshotPolicy.DEFAULT_INTERVAL;
   public static final long DEFAULT_SNAPSHOT_LOG_SIZE_THRESHOLD_BYTES =
       SnapshotPolicy.DEFAULT_LOG_SIZE_THRESHOLD_BYTES;
@@ -55,6 +56,7 @@ public final class PlacementDriverConfiguration {
   private final BrokerLeaseConfiguration broker;
   private final WorkerLeaseConfiguration worker;
   private final BackpressureConfiguration backpressure;
+  private final TopologyStream topologyStream;
 
   @ConstructorBinding
   public PlacementDriverConfiguration(
@@ -65,7 +67,8 @@ public final class PlacementDriverConfiguration {
       @DefaultValue("50") final int changeHistoryLimit,
       @DefaultValue final BrokerLeaseConfiguration broker,
       @DefaultValue final WorkerLeaseConfiguration worker,
-      @DefaultValue final BackpressureConfiguration backpressure) {
+      @DefaultValue final BackpressureConfiguration backpressure,
+      @DefaultValue final TopologyStream topologyStream) {
     this.nodeId = nodeId;
     this.network = network == null ? Network.defaults() : network;
     this.consensus = consensus == null ? Consensus.defaults() : consensus;
@@ -80,6 +83,28 @@ public final class PlacementDriverConfiguration {
     this.broker = broker == null ? BrokerLeaseConfiguration.defaults() : broker;
     this.worker = worker == null ? WorkerLeaseConfiguration.defaults() : worker;
     this.backpressure = backpressure == null ? BackpressureConfiguration.defaults() : backpressure;
+    this.topologyStream = topologyStream == null ? TopologyStream.defaults() : topologyStream;
+  }
+
+  public PlacementDriverConfiguration(
+      final String nodeId,
+      final Network network,
+      final Consensus consensus,
+      final Storage storage,
+      final int changeHistoryLimit,
+      final BrokerLeaseConfiguration broker,
+      final WorkerLeaseConfiguration worker,
+      final BackpressureConfiguration backpressure) {
+    this(
+        nodeId,
+        network,
+        consensus,
+        storage,
+        changeHistoryLimit,
+        broker,
+        worker,
+        backpressure,
+        TopologyStream.defaults());
   }
 
   public String nodeId() {
@@ -119,8 +144,13 @@ public final class PlacementDriverConfiguration {
     return backpressure;
   }
 
+  public TopologyStream topologyStream() {
+    return topologyStream;
+  }
+
   public void validate() {
     backpressure.validate();
+    topologyStream.validate();
     if (nodeId == null || nodeId.isBlank()) {
       throw new IllegalArgumentException("placement-driver nodeId must not be blank");
     }
@@ -325,6 +355,26 @@ public final class PlacementDriverConfiguration {
 
     static Consensus defaults() {
       return new Consensus(Duration.ofMillis(1200), Duration.ofMillis(300));
+    }
+  }
+
+  public record TopologyStream(Duration heartbeatInterval) {
+    @ConstructorBinding
+    public TopologyStream(@DefaultValue("15s") final Duration heartbeatInterval) {
+      this.heartbeatInterval = heartbeatInterval;
+    }
+
+    public void validate() {
+      if (heartbeatInterval == null
+          || heartbeatInterval.isNegative()
+          || heartbeatInterval.toMillis() < 1) {
+        throw new IllegalArgumentException(
+            "placement-driver topology stream heartbeat interval must be at least 1ms");
+      }
+    }
+
+    static TopologyStream defaults() {
+      return new TopologyStream(DEFAULT_TOPOLOGY_STREAM_HEARTBEAT_INTERVAL);
     }
   }
 

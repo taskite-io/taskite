@@ -18,8 +18,10 @@ import io.taskite.placementdriver.client.TopologyChangeListener;
 import io.taskite.scheduler.ConcurrencyControl;
 import io.taskite.scheduler.ScheduledTimer;
 import io.taskite.topology.ClusterTopology;
+import io.taskite.topology.TopologyUpdate;
 import java.time.Duration;
 import java.util.Objects;
+import java.util.concurrent.ThreadLocalRandom;
 import java.util.concurrent.atomic.AtomicBoolean;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -27,16 +29,21 @@ import org.slf4j.LoggerFactory;
 /** Maintains the Gateway topology read model through watch plus periodic pull. */
 public final class GatewayTopologyActor implements AutoCloseable {
   private static final Logger LOG = LoggerFactory.getLogger(GatewayTopologyActor.class);
+  private static final Duration TOPOLOGY_WATCH_RETRY_DELAY = Duration.ofSeconds(1);
 
   private final String clusterId;
   private final ConcurrencyControl concurrencyControl;
   private final GatewayTopologyCache topologyCache;
   private final Client placementDriver;
   private final Duration refreshInterval;
+  private final Duration heartbeatGrace;
+  private final double reconciliationJitter;
   private final AtomicBoolean closed = new AtomicBoolean();
   private ScheduledTimer refreshTimer;
   private ScheduledTimer topologyWatchRetryTimer;
+  private ScheduledTimer topologyHeartbeatTimer;
   private AutoCloseable topologyWatch;
+  private long lastTopologySignalNanos;
 
   public GatewayTopologyActor(
       final String clusterId,
@@ -44,16 +51,43 @@ public final class GatewayTopologyActor implements AutoCloseable {
       final GatewayTopologyCache topologyCache,
       final Client placementDriver,
       final Duration refreshInterval) {
+    this(
+        clusterId,
+        concurrencyControl,
+        topologyCache,
+        placementDriver,
+        refreshInterval,
+        Duration.ofSeconds(45),
+        0);
+  }
+
+  public GatewayTopologyActor(
+      final String clusterId,
+      final ConcurrencyControl concurrencyControl,
+      final GatewayTopologyCache topologyCache,
+      final Client placementDriver,
+      final Duration refreshInterval,
+      final Duration heartbeatGrace,
+      final double reconciliationJitter) {
     this.clusterId = Objects.requireNonNull(clusterId, "clusterId");
     this.concurrencyControl = Objects.requireNonNull(concurrencyControl, "concurrencyControl");
     this.topologyCache = Objects.requireNonNull(topologyCache, "topologyCache");
     this.placementDriver = Objects.requireNonNull(placementDriver, "placementDriver");
     this.refreshInterval = Objects.requireNonNull(refreshInterval, "refreshInterval");
+    this.heartbeatGrace = Objects.requireNonNull(heartbeatGrace, "heartbeatGrace");
+    if (!Double.isFinite(reconciliationJitter)
+        || reconciliationJitter < 0
+        || reconciliationJitter > 1) {
+      throw new IllegalArgumentException("reconciliationJitter must be finite and between 0 and 1");
+    }
+    this.reconciliationJitter = reconciliationJitter;
   }
 
   public void start() {
     startTopologyWatch();
     scheduleNextRefresh();
+    lastTopologySignalNanos = System.nanoTime();
+    scheduleTopologyHeartbeatCheck();
   }
 
   public void refreshOnce() {
@@ -68,7 +102,7 @@ public final class GatewayTopologyActor implements AutoCloseable {
                 if (error != null) {
                   LOG.warn("gateway failed to refresh topology for cluster {}", clusterId, error);
                 } else {
-                  updateTopology(topology);
+                  updateTopology(topology, "reconciliation");
                 }
                 scheduleNextRefresh();
               });
@@ -85,7 +119,7 @@ public final class GatewayTopologyActor implements AutoCloseable {
     if (refreshTimer != null) {
       refreshTimer.cancel();
     }
-    refreshTimer = concurrencyControl.schedule(refreshInterval, this::refreshOnce);
+    refreshTimer = concurrencyControl.schedule(reconciliationDelay(), this::refreshOnce);
   }
 
   private void startTopologyWatch() {
@@ -98,10 +132,16 @@ public final class GatewayTopologyActor implements AutoCloseable {
               clusterId,
               new TopologyChangeListener() {
                 @Override
-                public void onTopologyChanged(final ClusterTopology topology) {
+                public void onTopologyUpdate(final TopologyUpdate update) {
                   if (!closed.get()) {
-                    updateTopology(topology);
+                    lastTopologySignalNanos = System.nanoTime();
+                    updateTopology(update, "stream");
                   }
+                }
+
+                @Override
+                public long appliedPosition() {
+                  return topologyCache.find(clusterId).map(ClusterTopology::version).orElse(0L);
                 }
 
                 @Override
@@ -123,9 +163,23 @@ public final class GatewayTopologyActor implements AutoCloseable {
     }
   }
 
-  private void updateTopology(final ClusterTopology topology) {
+  private void updateTopology(final ClusterTopology topology, final String source) {
+    updateTopology(TopologyUpdate.snapshot(topology), source);
+  }
+
+  private void updateTopology(final TopologyUpdate update, final String source) {
     try {
-      topologyCache.update(clusterId, topology);
+      if (topologyCache.apply(update)) {
+        LOG.debug(
+            "gateway accepted topology update: clusterId={}, clusterKey={}, appliedPosition={}, "
+                + "digest={}, kind={}, source={}",
+            update.clusterId(),
+            update.clusterKey(),
+            update.appliedPosition(),
+            update.digest(),
+            update.kind(),
+            source);
+      }
     } catch (final RuntimeException error) {
       LOG.warn("gateway rejected mismatched topology for cluster {}", clusterId, error);
     }
@@ -139,7 +193,40 @@ public final class GatewayTopologyActor implements AutoCloseable {
       topologyWatchRetryTimer.cancel();
     }
     topologyWatchRetryTimer =
-        concurrencyControl.schedule(refreshInterval, this::startTopologyWatch);
+        concurrencyControl.schedule(TOPOLOGY_WATCH_RETRY_DELAY, this::startTopologyWatch);
+  }
+
+  private void scheduleTopologyHeartbeatCheck() {
+    if (closed.get()) {
+      return;
+    }
+    if (topologyHeartbeatTimer != null) {
+      topologyHeartbeatTimer.cancel();
+    }
+    topologyHeartbeatTimer =
+        concurrencyControl.schedule(
+            heartbeatGrace,
+            () -> {
+              if (closed.get()) {
+                return;
+              }
+              if (System.nanoTime() - lastTopologySignalNanos >= heartbeatGrace.toNanos()) {
+                LOG.warn("gateway topology watch heartbeat timed out for cluster {}", clusterId);
+                closeTopologyWatch();
+                startTopologyWatch();
+                refreshOnce();
+              }
+              scheduleTopologyHeartbeatCheck();
+            });
+  }
+
+  private Duration reconciliationDelay() {
+    if (reconciliationJitter == 0) {
+      return refreshInterval;
+    }
+    final double factor =
+        ThreadLocalRandom.current().nextDouble(1 - reconciliationJitter, 1 + reconciliationJitter);
+    return Duration.ofMillis(Math.max(1, Math.round(refreshInterval.toMillis() * factor)));
   }
 
   private void closeTopologyWatch() {
@@ -165,6 +252,9 @@ public final class GatewayTopologyActor implements AutoCloseable {
     }
     if (topologyWatchRetryTimer != null) {
       topologyWatchRetryTimer.cancel();
+    }
+    if (topologyHeartbeatTimer != null) {
+      topologyHeartbeatTimer.cancel();
     }
     closeTopologyWatch();
   }

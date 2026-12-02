@@ -324,7 +324,8 @@ final class GatewayEndpointManagerTest {
       partitions.addAll(topology.partitions());
       endpoints.putAll(topology.brokers());
     }
-    return new ClusterTopology(CLUSTER_ID, 1, 3, 1, partitions, endpoints, Instant.EPOCH);
+    return new ClusterTopology(
+        CLUSTER_ID, 1, 1, "topology-1", 3, 1, partitions, endpoints, Instant.EPOCH);
   }
 
   @Test
@@ -747,7 +748,15 @@ final class GatewayEndpointManagerTest {
             new Partition.Membership(List.of(), List.of(), Map.of(), recoveryEpoch),
             status);
     return new ClusterTopology(
-        "demo", 1, 1, 1, List.of(partition), Map.of(endpoint.brokerId(), endpoint), Instant.EPOCH);
+        "demo",
+        1,
+        1,
+        "topology-1",
+        1,
+        1,
+        List.of(partition),
+        Map.of(endpoint.brokerId(), endpoint),
+        Instant.EPOCH);
   }
 
   private static final class CapturingBrokerClient implements BrokerClient {

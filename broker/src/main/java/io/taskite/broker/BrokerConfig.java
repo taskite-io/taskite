@@ -55,6 +55,9 @@ public record BrokerConfig(
   public static final int DEFAULT_MAX_RECORDS_IN_BATCH = 0;
   public static final Duration DEFAULT_MAX_BATCH_DURATION = Duration.ZERO;
   public static final int DEFAULT_MAX_BATCH_BYTES = StreamPartitionConfig.DEFAULT_MAX_BATCH_BYTES;
+  public static final Duration DEFAULT_TOPOLOGY_RECONCILIATION_INTERVAL = Duration.ofMinutes(5);
+  public static final Duration DEFAULT_TOPOLOGY_HEARTBEAT_GRACE = Duration.ofSeconds(45);
+  public static final double DEFAULT_TOPOLOGY_RECONCILIATION_JITTER = 0.2;
 
   public BrokerConfig {
     Objects.requireNonNull(identity, "identity");
@@ -165,26 +168,53 @@ public record BrokerConfig(
       String placementDrivers,
       Duration renewInterval,
       Duration renewalTimeout,
-      Duration topologyRefreshInterval,
+      Duration topologyReconciliationInterval,
+      Duration topologyHeartbeatGrace,
+      double topologyReconciliationJitter,
       Backpressure backpressure) {
     public Registration(
         final String placementDrivers,
         final Duration renewInterval,
         final Duration renewalTimeout,
-        final Duration topologyRefreshInterval) {
+        final Duration topologyReconciliationInterval) {
       this(
           placementDrivers,
           renewInterval,
           renewalTimeout,
-          topologyRefreshInterval,
+          topologyReconciliationInterval,
+          DEFAULT_TOPOLOGY_HEARTBEAT_GRACE,
+          DEFAULT_TOPOLOGY_RECONCILIATION_JITTER,
           Backpressure.defaults());
+    }
+
+    public Registration(
+        final String placementDrivers,
+        final Duration renewInterval,
+        final Duration renewalTimeout,
+        final Duration topologyReconciliationInterval,
+        final Backpressure backpressure) {
+      this(
+          placementDrivers,
+          renewInterval,
+          renewalTimeout,
+          topologyReconciliationInterval,
+          DEFAULT_TOPOLOGY_HEARTBEAT_GRACE,
+          DEFAULT_TOPOLOGY_RECONCILIATION_JITTER,
+          backpressure);
     }
 
     public Registration {
       placementDrivers = placementDrivers == null ? "" : placementDrivers.trim();
       requirePositive(renewInterval, "renewInterval");
       requirePositive(renewalTimeout, "renewalTimeout");
-      requirePositive(topologyRefreshInterval, "topologyRefreshInterval");
+      requirePositive(topologyReconciliationInterval, "topologyReconciliationInterval");
+      requirePositive(topologyHeartbeatGrace, "topologyHeartbeatGrace");
+      if (!Double.isFinite(topologyReconciliationJitter)
+          || topologyReconciliationJitter < 0
+          || topologyReconciliationJitter > 1) {
+        throw new IllegalArgumentException(
+            "topologyReconciliationJitter must be finite and between 0 and 1");
+      }
       backpressure = backpressure == null ? Backpressure.defaults() : backpressure;
       if (renewInterval.compareTo(renewalTimeout) >= 0) {
         throw new IllegalArgumentException("renewInterval must be less than renewalTimeout");

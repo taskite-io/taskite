@@ -87,7 +87,12 @@ taskite:
         # Symmetric jitter fraction in [0, 1]; 0.1 adds up to +/-10% variation.
         jitter-factor: ${TASKITE_BROKER_REGISTRATION_BACKPRESSURE_JITTER_FACTOR:0.1}
       # Interval for refreshing PD topology used by the registration client.
-      topology-refresh-interval: ${TASKITE_BROKER_REGISTRATION_TOPOLOGY_REFRESH_INTERVAL:5s}
+      # Low-frequency full topology query used to reconcile a healthy topology stream.
+      topology-reconciliation-interval: ${TASKITE_BROKER_REGISTRATION_TOPOLOGY_RECONCILIATION_INTERVAL:5m}
+      # Symmetric random offset applied to reconciliation queries.
+      topology-reconciliation-jitter: ${TASKITE_BROKER_REGISTRATION_TOPOLOGY_RECONCILIATION_JITTER:0.2}
+      # Maximum silence from the PD topology stream before the Broker reconnects.
+      topology-heartbeat-grace: ${TASKITE_BROKER_REGISTRATION_TOPOLOGY_HEARTBEAT_GRACE:45s}
     storage:
       # Persistent data root; Broker data is placed under {data-dir}/{cluster-id}/{broker-id}.
       data-dir: ${TASKITE_BROKER_STORAGE_DATA_DIR:target/broker-data}

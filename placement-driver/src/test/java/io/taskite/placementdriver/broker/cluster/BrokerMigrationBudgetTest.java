@@ -303,6 +303,7 @@ final class BrokerMigrationBudgetTest {
   }
 
   private static void initialize(MutableProcessingState state) {
+    state.getBrokerClusterState().remember("demo", 1);
     state.getBrokerClusterConfigState().putClusterConfig("demo", new BrokerClusterConfig(1, 2, 1));
     state
         .getBrokerRegistrationState()

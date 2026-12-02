@@ -19,16 +19,18 @@ import io.taskite.topology.BrokerEndpoint;
 import io.taskite.topology.ClusterTopology;
 import io.taskite.topology.Partition;
 import io.taskite.topology.PartitionStatus;
+import io.taskite.topology.TopologyUpdate;
+import io.taskite.topology.TopologyUpdateKind;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.Test;
 
 final class BrokerTopologyWatchPublisherTest {
-
   @Test
-  void publishesChangedTopologyAndClosesClusterSubscribers() throws Exception {
+  void publishesChangedTopologyAndDeletion() throws Exception {
     final BrokerTopologyWatchPublisher publisher = new BrokerTopologyWatchPublisher();
     final AtomicInteger updates = new AtomicInteger();
     final AtomicInteger unavailable = new AtomicInteger();
@@ -51,11 +53,33 @@ final class BrokerTopologyWatchPublisherTest {
     publisher.publishBrokerTopology(topology(1));
     publisher.publishBrokerTopology(topology(2));
     publisher.publishBrokerTopology(topology(2, 1));
-    publisher.closeBrokerTopology("demo");
+    publisher.publishTopologyDeleted("demo", 1, 3, "");
     subscription.close();
 
     assertEquals(3, updates.get());
     assertEquals(1, unavailable.get());
+  }
+
+  @Test
+  void sendsHeartbeatForTheLatestPublishedTopology() throws Exception {
+    final BrokerTopologyWatchPublisher publisher = new BrokerTopologyWatchPublisher();
+    final AtomicReference<TopologyUpdate> observed = new AtomicReference<>();
+    final AutoCloseable subscription =
+        publisher.subscribeToBrokerTopology(
+            "demo",
+            new BrokerTopologyWatchListener() {
+              @Override
+              public void onBrokerTopologyUpdate(final TopologyUpdate update) {
+                observed.set(update);
+              }
+            });
+
+    publisher.publishBrokerTopology(topology(2));
+    publisher.publishTopologyHeartbeat("demo");
+
+    assertEquals(TopologyUpdateKind.HEARTBEAT, observed.get().kind());
+    assertEquals(2, observed.get().appliedPosition());
+    subscription.close();
   }
 
   private static ClusterTopology topology(final long term) {
@@ -65,7 +89,9 @@ final class BrokerTopologyWatchPublisherTest {
   private static ClusterTopology topology(final long term, final long recoveryEpoch) {
     return new ClusterTopology(
         "demo",
+        1,
         term,
+        "topology-" + term + "-" + recoveryEpoch,
         1,
         1,
         List.of(

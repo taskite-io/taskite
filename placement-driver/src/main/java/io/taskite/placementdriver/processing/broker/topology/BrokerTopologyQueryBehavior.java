@@ -25,6 +25,7 @@ import io.taskite.protocol.record.UnifiedRecordValue;
 import io.taskite.protocol.record.value.placementdriver.topology.TopologyQueryRecordValue.QueryType;
 import io.taskite.topology.ClusterTopology;
 import io.taskite.topology.RegistrationStatus;
+import io.taskite.topology.TopologyDigest;
 import java.time.Instant;
 import java.util.List;
 
@@ -48,7 +49,8 @@ public final class BrokerTopologyQueryBehavior implements TopologyQueryBehavior 
     try {
       return toTopologyRecord(
           topologyCalculator.calculateBrokerTopologySnapshot(
-              query.getClusterId(), Instant.ofEpochMilli(query.getRequestedAtEpochMillis())));
+              query.getClusterId(), Instant.ofEpochMilli(query.getRequestedAtEpochMillis())),
+          clusterKey(query.getClusterId()));
     } catch (final BrokerTopologyCalculationException error) {
       final String reason =
           TOPOLOGY_QUERY_FAILED.formatted(
@@ -59,7 +61,8 @@ public final class BrokerTopologyQueryBehavior implements TopologyQueryBehavior 
     }
   }
 
-  private static TopologyRecord toTopologyRecord(final BrokerTopologySnapshot snapshot) {
+  private static TopologyRecord toTopologyRecord(
+      final BrokerTopologySnapshot snapshot, final long clusterKey) {
     final ClusterTopology topology = snapshot.topology();
     final List<TopologyRecord.BrokerEndpointRecord> brokers =
         snapshot.brokers().stream()
@@ -116,6 +119,9 @@ public final class BrokerTopologyQueryBehavior implements TopologyQueryBehavior 
     return new TopologyRecord()
         .setClusterId(topology.clusterId())
         .setVersion(topology.version())
+        .setClusterKey(clusterKey)
+        .setAppliedPosition(topology.version())
+        .setDigest(TopologyDigest.calculate(topology))
         .setClusterSize(snapshot.clusterSize())
         .setPartitionSize(topology.partitionSize())
         .setReplicationFactor(topology.replicationFactor())
@@ -126,5 +132,9 @@ public final class BrokerTopologyQueryBehavior implements TopologyQueryBehavior 
 
   private static long toEpochMillis(final Instant value) {
     return value == null ? 0L : value.toEpochMilli();
+  }
+
+  private long clusterKey(final String clusterId) {
+    return topologyCalculator.clusterKey(clusterId);
   }
 }

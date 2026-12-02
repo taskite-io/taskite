@@ -63,6 +63,8 @@ final class BrokerPromotionResumeIntegrationTest {
             "resume",
             1,
             1,
+            "topology-1",
+            1,
             1,
             List.of(
                 new Partition(
@@ -76,7 +78,9 @@ final class BrokerPromotionResumeIntegrationTest {
     final var target =
         new ClusterTopology(
             "resume",
+            1,
             2,
+            "topology-2",
             1,
             1,
             List.of(
@@ -140,7 +144,15 @@ final class BrokerPromotionResumeIntegrationTest {
         if (!learnerAddressKnown) {
           groups0.reconcile(
               new ClusterTopology(
-                  "resume", 3, 1, 1, target.partitions(), initial.brokers(), Instant.EPOCH));
+                  "resume",
+                  1,
+                  3,
+                  "topology-3",
+                  1,
+                  1,
+                  target.partitions(),
+                  initial.brokers(),
+                  Instant.EPOCH));
         }
         final var learner = groups1.group(1).orElseThrow();
         await(
@@ -169,6 +181,8 @@ final class BrokerPromotionResumeIntegrationTest {
         new ClusterTopology(
             "resume",
             1,
+            1,
+            "topology-1",
             1,
             2,
             List.of(

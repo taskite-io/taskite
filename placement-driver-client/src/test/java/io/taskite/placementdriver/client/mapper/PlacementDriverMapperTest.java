@@ -63,8 +63,10 @@ final class PlacementDriverMapperTest {
         PlacementDriverResponseMapper.toClusterTopology(
             BrokerTopology.newBuilder()
                 .setClusterId("demo")
-                .setVersion(9)
-                .setPartitionSize(5)
+                .setClusterKey(1)
+                .setAppliedPosition(9)
+                .setDigest("topology-9")
+                .setPartitionSize(1)
                 .setReplicationFactor(1)
                 .setUpdatedAtEpochMillis(1)
                 .addBrokers(
@@ -84,8 +86,30 @@ final class PlacementDriverMapperTest {
     assertEquals(List.of("broker-4"), config.removedBrokers());
     assertEquals(1, config.clusterKey());
     assertEquals("broker-1", topology.partition(1).orElseThrow().leaderId());
-    assertEquals(5, topology.partitionSize());
     assertEquals(26601, topology.brokers().get("broker-1").raftPort());
+  }
+
+  @Test
+  void rejectsTopologyWithoutCompleteRevisionMetadata() {
+    final BrokerTopology.Builder topology =
+        BrokerTopology.newBuilder()
+            .setClusterId("demo")
+            .setClusterKey(1)
+            .setAppliedPosition(9)
+            .setDigest("topology-9")
+            .setPartitionSize(1)
+            .setReplicationFactor(1);
+
+    assertThrows(
+        IllegalArgumentException.class,
+        () ->
+            PlacementDriverResponseMapper.toClusterTopology(
+                topology.clone().clearAppliedPosition().build()));
+    assertThrows(
+        IllegalArgumentException.class,
+        () ->
+            PlacementDriverResponseMapper.toClusterTopology(
+                topology.clone().clearDigest().build()));
   }
 
   @Test

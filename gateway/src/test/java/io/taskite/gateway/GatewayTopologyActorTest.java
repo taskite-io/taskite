@@ -42,6 +42,7 @@ import io.taskite.scheduler.ScheduledTimer;
 import io.taskite.scheduler.future.ActorFuture;
 import io.taskite.scheduler.future.CompletableActorFuture;
 import io.taskite.topology.ClusterTopology;
+import io.taskite.topology.TopologyUpdate;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -68,18 +69,18 @@ final class GatewayTopologyActorTest {
     assertEquals("demo2", placementDriver.watchedClusterId);
     assertEquals(Duration.ofMillis(2500), concurrency.scheduled.getFirst().delay());
 
-    placementDriver.listener.onTopologyChanged(topology(2));
+    placementDriver.listener.onTopologyUpdate(TopologyUpdate.snapshot(topology(2)));
     assertEquals(2, cache.current("demo2").version());
 
     placementDriver.nextTopology = CompletableActorFuture.completed(topology(3));
     concurrency.scheduled.getFirst().action().run();
     assertEquals(1, placementDriver.topologyRequests);
     assertEquals(3, cache.current("demo2").version());
-    assertEquals(Duration.ofMillis(2500), concurrency.scheduled.get(1).delay());
+    assertEquals(Duration.ofMillis(2500), concurrency.scheduled.get(2).delay());
 
     placementDriver.listener.onTopologyWatchFailed(new RuntimeException("disconnected"));
-    assertEquals(Duration.ofMillis(2500), concurrency.scheduled.get(2).delay());
-    concurrency.scheduled.get(2).action().run();
+    assertEquals(Duration.ofSeconds(1), concurrency.scheduled.get(3).delay());
+    concurrency.scheduled.get(3).action().run();
     assertEquals(2, placementDriver.watchRequests);
 
     actor.close();
@@ -87,7 +88,8 @@ final class GatewayTopologyActorTest {
   }
 
   private static ClusterTopology topology(final long version) {
-    return new ClusterTopology("demo2", version, 1, 1, List.of(), Map.of(), Instant.EPOCH);
+    return new ClusterTopology(
+        "demo2", 1, version, "topology-" + version, 1, 1, List.of(), Map.of(), Instant.EPOCH);
   }
 
   private static final class CapturingConcurrencyControl implements ConcurrencyControl {

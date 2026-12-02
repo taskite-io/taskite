@@ -28,6 +28,8 @@ import io.grpc.stub.StreamObserver;
 import io.taskite.broker.bootstrap.BrokerBootstrapTopology;
 import io.taskite.placementdriver.protocol.BrokerPartitionState;
 import io.taskite.placementdriver.protocol.BrokerTopology;
+import io.taskite.placementdriver.protocol.BrokerTopologyUpdate;
+import io.taskite.placementdriver.protocol.BrokerTopologyUpdateKind;
 import io.taskite.placementdriver.protocol.DeregisterBrokerRequest;
 import io.taskite.placementdriver.protocol.DeregisterBrokerResponse;
 import io.taskite.placementdriver.protocol.GetBrokerTopologyRequest;
@@ -41,6 +43,7 @@ import io.taskite.placementdriver.protocol.RegisterBrokerRequest;
 import io.taskite.placementdriver.protocol.RegisterBrokerResponse;
 import io.taskite.placementdriver.protocol.RenewBrokerRequest;
 import io.taskite.placementdriver.protocol.RenewBrokerResponse;
+import io.taskite.placementdriver.protocol.WatchBrokerTopologyRequest;
 import io.taskite.placementdriver.protocol.WatchPlacementDriverTopologyRequest;
 import io.taskite.topology.BrokerEndpoint;
 import io.taskite.topology.ClusterTopology;
@@ -62,6 +65,7 @@ import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicLong;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.BooleanSupplier;
 import java.util.function.Supplier;
@@ -73,6 +77,7 @@ import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
 class BrokerBootstrapTopologyTest {
+  private static final AtomicLong TOPOLOGY_POSITION = new AtomicLong();
   @TempDir Path tempDir;
 
   @Test
@@ -115,7 +120,9 @@ class BrokerBootstrapTopologyTest {
     final ClusterTopology persisted =
         new ClusterTopology(
             "demo",
+            1,
             7,
+            "topology-7",
             1,
             3,
             List.of(
@@ -143,7 +150,9 @@ class BrokerBootstrapTopologyTest {
     final ClusterTopology persisted =
         new ClusterTopology(
             "demo",
+            1,
             7,
+            "topology-7",
             1,
             1,
             List.of(
@@ -170,7 +179,9 @@ class BrokerBootstrapTopologyTest {
     final ClusterTopology persisted =
         new ClusterTopology(
             "demo",
+            1,
             7,
+            "topology-7",
             2,
             3,
             List.of(
@@ -359,6 +370,7 @@ class BrokerBootstrapTopologyTest {
     try {
       broker.start().join();
       assertTrue(placementDriver.awaitRenewal());
+      assertTrue(placementDriver.awaitTopologyWatch());
 
       placementDriver.publishTopologyBurst(100);
       Thread.sleep(300);
@@ -753,18 +765,19 @@ class BrokerBootstrapTopologyTest {
 
     @Override
     public void watchBrokerTopology(
-        final GetBrokerTopologyRequest request,
-        final StreamObserver<BrokerTopology> responseObserver) {
+        final WatchBrokerTopologyRequest request,
+        final StreamObserver<BrokerTopologyUpdate> responseObserver) {
       watcher.set(responseObserver);
-      responseObserver.onNext(topology());
+      responseObserver.onNext(topologyUpdate(topology()));
     }
 
     private volatile boolean authorizedLearner = true;
-    private final AtomicReference<StreamObserver<BrokerTopology>> watcher = new AtomicReference<>();
+    private final AtomicReference<StreamObserver<BrokerTopologyUpdate>> watcher =
+        new AtomicReference<>();
 
     private void authorizeLearner() {
       authorizedLearner = true;
-      watcher.get().onNext(topology());
+      watcher.get().onNext(topologyUpdate(topology()));
     }
 
     private BrokerTopology topology() {
@@ -1015,13 +1028,15 @@ class BrokerBootstrapTopologyTest {
 
   private static final class DelayedRenewalPlacementDriver extends TestPlacementDriver {
     private final AtomicReference<RegisterBrokerRequest> registration = new AtomicReference<>();
-    private final AtomicReference<StreamObserver<BrokerTopology>> watcher = new AtomicReference<>();
+    private final AtomicReference<StreamObserver<BrokerTopologyUpdate>> watcher =
+        new AtomicReference<>();
     private final Queue<StreamObserver<RenewBrokerResponse>> pendingRenewals =
         new ConcurrentLinkedQueue<>();
     private final AtomicInteger renewalCount = new AtomicInteger();
     private final AtomicInteger activeRenewals = new AtomicInteger();
     private final AtomicInteger maxConcurrentRenewals = new AtomicInteger();
     private final CountDownLatch firstRenewal = new CountDownLatch(1);
+    private final CountDownLatch topologyWatchOpened = new CountDownLatch(1);
     private boolean holdRenewals = true;
 
     @Override
@@ -1050,10 +1065,11 @@ class BrokerBootstrapTopologyTest {
 
     @Override
     public void watchBrokerTopology(
-        final GetBrokerTopologyRequest request,
-        final StreamObserver<BrokerTopology> responseObserver) {
+        final WatchBrokerTopologyRequest request,
+        final StreamObserver<BrokerTopologyUpdate> responseObserver) {
       watcher.set(responseObserver);
-      responseObserver.onNext(topology());
+      topologyWatchOpened.countDown();
+      responseObserver.onNext(topologyUpdate(topology()));
     }
 
     @Override
@@ -1075,11 +1091,15 @@ class BrokerBootstrapTopologyTest {
       return firstRenewal.await(3, TimeUnit.SECONDS);
     }
 
+    private boolean awaitTopologyWatch() throws InterruptedException {
+      return topologyWatchOpened.await(3, TimeUnit.SECONDS);
+    }
+
     private void publishTopologyBurst(final int count) {
-      final StreamObserver<BrokerTopology> observer = watcher.get();
+      final StreamObserver<BrokerTopologyUpdate> observer = watcher.get();
       assertNotNull(observer);
       for (int i = 0; i < count; i++) {
-        observer.onNext(topology());
+        observer.onNext(topologyUpdate(topology()));
       }
     }
 
@@ -1126,7 +1146,8 @@ class BrokerBootstrapTopologyTest {
   private static final class RemovalPlacementDriver extends TestPlacementDriver {
     private final CountDownLatch registered = new CountDownLatch(1);
     private final AtomicReference<RegisterBrokerRequest> registration = new AtomicReference<>();
-    private final AtomicReference<StreamObserver<BrokerTopology>> watcher = new AtomicReference<>();
+    private final AtomicReference<StreamObserver<BrokerTopologyUpdate>> watcher =
+        new AtomicReference<>();
     private final AtomicInteger deregistrationCount = new AtomicInteger();
     private volatile boolean brokerVisible = true;
     private volatile boolean removed;
@@ -1170,10 +1191,10 @@ class BrokerBootstrapTopologyTest {
 
     @Override
     public void watchBrokerTopology(
-        final GetBrokerTopologyRequest request,
-        final StreamObserver<BrokerTopology> responseObserver) {
+        final WatchBrokerTopologyRequest request,
+        final StreamObserver<BrokerTopologyUpdate> responseObserver) {
       watcher.set(responseObserver);
-      responseObserver.onNext(topology());
+      responseObserver.onNext(topologyUpdate(topology()));
     }
 
     private void removeBroker() {
@@ -1188,9 +1209,9 @@ class BrokerBootstrapTopologyTest {
     }
 
     private void publish() {
-      final StreamObserver<BrokerTopology> observer = watcher.get();
+      final StreamObserver<BrokerTopologyUpdate> observer = watcher.get();
       if (observer != null) {
-        observer.onNext(topology());
+        observer.onNext(topologyUpdate(topology()));
       }
     }
 
@@ -1230,11 +1251,30 @@ class BrokerBootstrapTopologyTest {
       final int clusterSize, final int partitionSize, final int replicationFactor) {
     return BrokerTopology.newBuilder()
         .setClusterId("demo")
-        .setVersion(1)
+        .setClusterKey(1)
+        .setAppliedPosition(1)
+        .setDigest("topology-1")
         .setClusterSize(clusterSize)
         .setPartitionSize(partitionSize)
         .setReplicationFactor(replicationFactor)
         .setUpdatedAtEpochMillis(System.currentTimeMillis());
+  }
+
+  private static BrokerTopologyUpdate topologyUpdate(final BrokerTopology topology) {
+    final long appliedPosition = TOPOLOGY_POSITION.incrementAndGet();
+    final BrokerTopology snapshot =
+        topology.toBuilder()
+            .setAppliedPosition(appliedPosition)
+            .setDigest("topology-" + appliedPosition)
+            .build();
+    return BrokerTopologyUpdate.newBuilder()
+        .setClusterId(snapshot.getClusterId())
+        .setClusterKey(snapshot.getClusterKey())
+        .setAppliedPosition(snapshot.getAppliedPosition())
+        .setDigest(snapshot.getDigest())
+        .setKind(BrokerTopologyUpdateKind.BROKER_TOPOLOGY_SNAPSHOT)
+        .setTopology(snapshot)
+        .build();
   }
 
   private static Builder partition(

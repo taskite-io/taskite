@@ -96,7 +96,7 @@ final class BrokerRollingRestartIntegrationTest {
                   "--taskite.broker.storage.data-dir=" + directory.resolve("broker"),
                   "--taskite.broker.registration.placement-drivers=127.0.0.1:" + pdPort,
                   "--taskite.broker.registration.renew-interval=200ms",
-                  "--taskite.broker.registration.topology-refresh-interval=200ms",
+                  "--taskite.broker.registration.topology-reconciliation-interval=200ms",
                   "--taskite.broker.consensus.election-timeout=500ms",
                   "--server.port=-1",
                   "--management.server.port=0",

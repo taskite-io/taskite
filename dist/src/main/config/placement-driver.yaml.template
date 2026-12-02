@@ -85,6 +85,9 @@ taskite:
       # The introductory PD_PEERS/peers example uses the former names; this is the current entry.
       # Example: "meta-1@127.0.0.1:26503:26504,meta-2@127.0.0.1:26505:26506"
       bootstrap-peers: ${TASKITE_PD_CONSENSUS_BOOTSTRAP_PEERS:}
+    topology-stream:
+      # Interval for lightweight heartbeats on otherwise idle Broker topology streams.
+      heartbeat-interval: ${TASKITE_PD_TOPOLOGY_STREAM_HEARTBEAT_INTERVAL:15s}
     storage:
       # Sets the data directory. Leave it empty to use data/meta-cluster/{node-id}.
       # This setting can also be overridden with the environment variable TASKITE_PD_STORAGE_DATA_DIR.

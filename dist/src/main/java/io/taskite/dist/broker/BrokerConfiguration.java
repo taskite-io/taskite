@@ -162,7 +162,9 @@ public final class BrokerConfiguration {
             registration.placementDrivers(),
             registration.renewInterval(),
             registration.renewalTimeout(),
-            registration.topologyRefreshInterval(),
+            registration.topologyReconciliationInterval(),
+            registration.topologyHeartbeatGrace(),
+            registration.topologyReconciliationJitter(),
             registration.backpressure().toBackpressure()),
         new BrokerConfig.Engine(
             new BrokerConfig.Snapshot(
@@ -224,19 +226,39 @@ public final class BrokerConfiguration {
       String placementDrivers,
       Duration renewInterval,
       Duration renewalTimeout,
-      Duration topologyRefreshInterval,
+      Duration topologyReconciliationInterval,
+      Duration topologyHeartbeatGrace,
+      double topologyReconciliationJitter,
       Backpressure backpressure) {
     public Registration(
         final String placementDrivers,
         final Duration renewInterval,
         final Duration renewalTimeout,
-        final Duration topologyRefreshInterval) {
+        final Duration topologyReconciliationInterval) {
       this(
           placementDrivers,
           renewInterval,
           renewalTimeout,
-          topologyRefreshInterval,
+          topologyReconciliationInterval,
+          BrokerConfig.DEFAULT_TOPOLOGY_HEARTBEAT_GRACE,
+          BrokerConfig.DEFAULT_TOPOLOGY_RECONCILIATION_JITTER,
           Backpressure.defaults());
+    }
+
+    public Registration(
+        final String placementDrivers,
+        final Duration renewInterval,
+        final Duration renewalTimeout,
+        final Duration topologyReconciliationInterval,
+        final Backpressure backpressure) {
+      this(
+          placementDrivers,
+          renewInterval,
+          renewalTimeout,
+          topologyReconciliationInterval,
+          BrokerConfig.DEFAULT_TOPOLOGY_HEARTBEAT_GRACE,
+          BrokerConfig.DEFAULT_TOPOLOGY_RECONCILIATION_JITTER,
+          backpressure);
     }
 
     @ConstructorBinding
@@ -244,18 +266,25 @@ public final class BrokerConfiguration {
         @DefaultValue("") final String placementDrivers,
         @DefaultValue("1s") final Duration renewInterval,
         @DefaultValue("30s") final Duration renewalTimeout,
-        @DefaultValue("5s") final Duration topologyRefreshInterval,
+        @DefaultValue("5m") final Duration topologyReconciliationInterval,
+        @DefaultValue("45s") final Duration topologyHeartbeatGrace,
+        @DefaultValue("0.2") final double topologyReconciliationJitter,
         @DefaultValue final Backpressure backpressure) {
       this.placementDrivers = placementDrivers;
       this.renewInterval = renewInterval;
       this.renewalTimeout = renewalTimeout;
-      this.topologyRefreshInterval = topologyRefreshInterval;
+      this.topologyReconciliationInterval = topologyReconciliationInterval;
+      this.topologyHeartbeatGrace = topologyHeartbeatGrace;
+      this.topologyReconciliationJitter = topologyReconciliationJitter;
       this.backpressure = backpressure == null ? Backpressure.defaults() : backpressure;
     }
 
     private static Registration defaults() {
       return new Registration(
-          "", Duration.ofSeconds(1), Duration.ofSeconds(30), Duration.ofSeconds(5));
+          "",
+          Duration.ofSeconds(1),
+          Duration.ofSeconds(30),
+          BrokerConfig.DEFAULT_TOPOLOGY_RECONCILIATION_INTERVAL);
     }
   }
 

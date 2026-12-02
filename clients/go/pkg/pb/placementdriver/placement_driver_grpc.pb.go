@@ -81,7 +81,7 @@ type PlacementDriverClient interface {
 	// Errors:
 	// NOT_FOUND:
 	// - the target Broker cluster does not exist
-	WatchBrokerTopology(ctx context.Context, in *GetBrokerTopologyRequest, opts ...grpc.CallOption) (grpc.ServerStreamingClient[BrokerTopology], error)
+	WatchBrokerTopology(ctx context.Context, in *WatchBrokerTopologyRequest, opts ...grpc.CallOption) (grpc.ServerStreamingClient[BrokerTopologyUpdate], error)
 	// Streams committed Placement Driver membership and leadership updates.
 	// The stream remains open until the client cancels it or the server becomes unavailable.
 	WatchPlacementDriverTopology(ctx context.Context, in *WatchPlacementDriverTopologyRequest, opts ...grpc.CallOption) (grpc.ServerStreamingClient[PlacementDriverTopology], error)
@@ -202,13 +202,13 @@ func (c *placementDriverClient) GetBrokerTopology(ctx context.Context, in *GetBr
 	return out, nil
 }
 
-func (c *placementDriverClient) WatchBrokerTopology(ctx context.Context, in *GetBrokerTopologyRequest, opts ...grpc.CallOption) (grpc.ServerStreamingClient[BrokerTopology], error) {
+func (c *placementDriverClient) WatchBrokerTopology(ctx context.Context, in *WatchBrokerTopologyRequest, opts ...grpc.CallOption) (grpc.ServerStreamingClient[BrokerTopologyUpdate], error) {
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
 	stream, err := c.cc.NewStream(ctx, &PlacementDriver_ServiceDesc.Streams[0], PlacementDriver_WatchBrokerTopology_FullMethodName, cOpts...)
 	if err != nil {
 		return nil, err
 	}
-	x := &grpc.GenericClientStream[GetBrokerTopologyRequest, BrokerTopology]{ClientStream: stream}
+	x := &grpc.GenericClientStream[WatchBrokerTopologyRequest, BrokerTopologyUpdate]{ClientStream: stream}
 	if err := x.ClientStream.SendMsg(in); err != nil {
 		return nil, err
 	}
@@ -219,7 +219,7 @@ func (c *placementDriverClient) WatchBrokerTopology(ctx context.Context, in *Get
 }
 
 // This type alias is provided for backwards compatibility with existing code that references the prior non-generic stream type by name.
-type PlacementDriver_WatchBrokerTopologyClient = grpc.ServerStreamingClient[BrokerTopology]
+type PlacementDriver_WatchBrokerTopologyClient = grpc.ServerStreamingClient[BrokerTopologyUpdate]
 
 func (c *placementDriverClient) WatchPlacementDriverTopology(ctx context.Context, in *WatchPlacementDriverTopologyRequest, opts ...grpc.CallOption) (grpc.ServerStreamingClient[PlacementDriverTopology], error) {
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
@@ -356,7 +356,7 @@ type PlacementDriverServer interface {
 	// Errors:
 	// NOT_FOUND:
 	// - the target Broker cluster does not exist
-	WatchBrokerTopology(*GetBrokerTopologyRequest, grpc.ServerStreamingServer[BrokerTopology]) error
+	WatchBrokerTopology(*WatchBrokerTopologyRequest, grpc.ServerStreamingServer[BrokerTopologyUpdate]) error
 	// Streams committed Placement Driver membership and leadership updates.
 	// The stream remains open until the client cancels it or the server becomes unavailable.
 	WatchPlacementDriverTopology(*WatchPlacementDriverTopologyRequest, grpc.ServerStreamingServer[PlacementDriverTopology]) error
@@ -442,7 +442,7 @@ func (UnimplementedPlacementDriverServer) GetClusterConfig(context.Context, *Get
 func (UnimplementedPlacementDriverServer) GetBrokerTopology(context.Context, *GetBrokerTopologyRequest) (*BrokerTopology, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method GetBrokerTopology not implemented")
 }
-func (UnimplementedPlacementDriverServer) WatchBrokerTopology(*GetBrokerTopologyRequest, grpc.ServerStreamingServer[BrokerTopology]) error {
+func (UnimplementedPlacementDriverServer) WatchBrokerTopology(*WatchBrokerTopologyRequest, grpc.ServerStreamingServer[BrokerTopologyUpdate]) error {
 	return status.Errorf(codes.Unimplemented, "method WatchBrokerTopology not implemented")
 }
 func (UnimplementedPlacementDriverServer) WatchPlacementDriverTopology(*WatchPlacementDriverTopologyRequest, grpc.ServerStreamingServer[PlacementDriverTopology]) error {
@@ -581,15 +581,15 @@ func _PlacementDriver_GetBrokerTopology_Handler(srv interface{}, ctx context.Con
 }
 
 func _PlacementDriver_WatchBrokerTopology_Handler(srv interface{}, stream grpc.ServerStream) error {
-	m := new(GetBrokerTopologyRequest)
+	m := new(WatchBrokerTopologyRequest)
 	if err := stream.RecvMsg(m); err != nil {
 		return err
 	}
-	return srv.(PlacementDriverServer).WatchBrokerTopology(m, &grpc.GenericServerStream[GetBrokerTopologyRequest, BrokerTopology]{ServerStream: stream})
+	return srv.(PlacementDriverServer).WatchBrokerTopology(m, &grpc.GenericServerStream[WatchBrokerTopologyRequest, BrokerTopologyUpdate]{ServerStream: stream})
 }
 
 // This type alias is provided for backwards compatibility with existing code that references the prior non-generic stream type by name.
-type PlacementDriver_WatchBrokerTopologyServer = grpc.ServerStreamingServer[BrokerTopology]
+type PlacementDriver_WatchBrokerTopologyServer = grpc.ServerStreamingServer[BrokerTopologyUpdate]
 
 func _PlacementDriver_WatchPlacementDriverTopology_Handler(srv interface{}, stream grpc.ServerStream) error {
 	m := new(WatchPlacementDriverTopologyRequest)

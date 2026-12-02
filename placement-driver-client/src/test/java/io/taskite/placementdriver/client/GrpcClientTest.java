@@ -27,6 +27,8 @@ import io.grpc.stub.StreamObserver;
 import io.taskite.placementdriver.client.request.PlacementDriverRequests;
 import io.taskite.placementdriver.protocol.Broker;
 import io.taskite.placementdriver.protocol.BrokerTopology;
+import io.taskite.placementdriver.protocol.BrokerTopologyUpdate;
+import io.taskite.placementdriver.protocol.BrokerTopologyUpdateKind;
 import io.taskite.placementdriver.protocol.CreateTimerSubscriptionRequest;
 import io.taskite.placementdriver.protocol.CreateTimerSubscriptionResponse;
 import io.taskite.placementdriver.protocol.DeregisterBrokerRequest;
@@ -42,6 +44,7 @@ import io.taskite.placementdriver.protocol.RegisterBrokerRequest;
 import io.taskite.placementdriver.protocol.RegisterBrokerResponse;
 import io.taskite.placementdriver.protocol.RenewBrokerRequest;
 import io.taskite.placementdriver.protocol.RenewBrokerResponse;
+import io.taskite.placementdriver.protocol.WatchBrokerTopologyRequest;
 import io.taskite.placementdriver.protocol.WatchPlacementDriverTopologyRequest;
 import io.taskite.topology.BrokerPartitionState;
 import io.taskite.topology.ClusterTopology;
@@ -469,9 +472,17 @@ final class GrpcClientTest {
 
     @Override
     public void watchBrokerTopology(
-        final GetBrokerTopologyRequest request,
-        final StreamObserver<BrokerTopology> responseObserver) {
-      responseObserver.onNext(topology(request.getClusterId()));
+        final WatchBrokerTopologyRequest request,
+        final StreamObserver<BrokerTopologyUpdate> responseObserver) {
+      responseObserver.onNext(
+          BrokerTopologyUpdate.newBuilder()
+              .setClusterId(request.getClusterId())
+              .setClusterKey(1)
+              .setAppliedPosition(11)
+              .setDigest("test")
+              .setKind(BrokerTopologyUpdateKind.BROKER_TOPOLOGY_SNAPSHOT)
+              .setTopology(topology(request.getClusterId()))
+              .build());
     }
 
     @Override
@@ -508,7 +519,9 @@ final class GrpcClientTest {
     private static BrokerTopology topology(final String clusterId) {
       return BrokerTopology.newBuilder()
           .setClusterId(clusterId)
-          .setVersion(11)
+          .setClusterKey(1)
+          .setAppliedPosition(11)
+          .setDigest("test")
           .setPartitionSize(1)
           .setReplicationFactor(1)
           .setUpdatedAtEpochMillis(1)

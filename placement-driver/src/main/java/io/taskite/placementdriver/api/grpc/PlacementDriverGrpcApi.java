@@ -16,6 +16,7 @@ package io.taskite.placementdriver.api.grpc;
 import io.grpc.stub.StreamObserver;
 import io.taskite.placementdriver.api.PlacementDriverEndpointManager;
 import io.taskite.placementdriver.protocol.BrokerTopology;
+import io.taskite.placementdriver.protocol.BrokerTopologyUpdate;
 import io.taskite.placementdriver.protocol.CreateTimerSubscriptionRequest;
 import io.taskite.placementdriver.protocol.CreateTimerSubscriptionResponse;
 import io.taskite.placementdriver.protocol.DeleteTimerSubscriptionRequest;
@@ -41,6 +42,7 @@ import io.taskite.placementdriver.protocol.RenewWorkerRequest;
 import io.taskite.placementdriver.protocol.RenewWorkerResponse;
 import io.taskite.placementdriver.protocol.UpdatePlacementDriverTopologyRequest;
 import io.taskite.placementdriver.protocol.UpdatePlacementDriverTopologyResponse;
+import io.taskite.placementdriver.protocol.WatchBrokerTopologyRequest;
 import io.taskite.placementdriver.protocol.WatchPlacementDriverTopologyRequest;
 import java.util.Objects;
 
@@ -75,8 +77,8 @@ public final class PlacementDriverGrpcApi extends PlacementDriverGrpc.PlacementD
 
   @Override
   public void watchBrokerTopology(
-      final GetBrokerTopologyRequest request,
-      final StreamObserver<BrokerTopology> responseObserver) {
+      final WatchBrokerTopologyRequest request,
+      final StreamObserver<BrokerTopologyUpdate> responseObserver) {
     endpointManager.watchBrokerTopology(request, responseObserver);
   }
 

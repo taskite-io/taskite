@@ -49,21 +49,25 @@ public final class BrokerTopologyCommittedRecordListener
     if (record.metadata().getRecordType() == RecordType.EVENT
         && record.metadata().getIntent() == TopologyIntent.CLUSTER_DELETED
         && record.value() instanceof final ClusterConfigRecord value) {
-      publisher.closeBrokerTopology(value.getClusterId());
+      publisher.publishTopologyDeleted(
+          value.getClusterId(), value.getClusterKey(), committed.appliedPosition(), "");
       return;
     }
     topologyChangedClusterId(record)
         .ifPresent(
             clusterId -> {
-              publishBrokerTopology(clusterId, Instant.ofEpochMilli(record.getTimestamp()));
+              publishBrokerTopology(clusterId, committed.appliedPosition());
             });
   }
 
-  private void publishBrokerTopology(final String clusterId, final Instant updatedAt) {
+  private void publishBrokerTopology(final String clusterId, final long appliedPosition) {
     try {
-      publisher.publishBrokerTopology(calculator.calculateBrokerTopology(clusterId, updatedAt));
-    } catch (final RuntimeException error) {
-      LOG.debug("broker topology is not available for {}", clusterId, error);
+      publisher.publishBrokerTopology(
+          calculator.calculateBrokerTopology(clusterId, appliedPosition, Instant.EPOCH));
+    } catch (final BrokerTopologyCalculationException error) {
+      publisher.publishTopologyUnavailable(
+          clusterId, calculator.clusterKey(clusterId), appliedPosition, "");
+      LOG.debug("broker topology is unavailable for {}", clusterId, error);
     }
   }
 

@@ -63,7 +63,9 @@ final class GatewayBrokerCommandDispatcherTest {
     cache.update(
         new ClusterTopology(
             expanded.clusterId(),
+            expanded.clusterKey(),
             3,
+            "topology-3",
             3,
             1,
             List.of(
@@ -93,7 +95,9 @@ final class GatewayBrokerCommandDispatcherTest {
     cache.update(
         new ClusterTopology(
             topology.clusterId(),
+            topology.clusterKey(),
             topology.version(),
+            "topology-" + topology.version(),
             2,
             1,
             topology.partitions().stream()
@@ -304,6 +308,8 @@ final class GatewayBrokerCommandDispatcherTest {
         new ClusterTopology(
             "cluster-a",
             1,
+            1,
+            "topology-1",
             2,
             1,
             List.of(
@@ -332,7 +338,9 @@ final class GatewayBrokerCommandDispatcherTest {
     final var p = t.partitions().getFirst();
     return new ClusterTopology(
         t.clusterId(),
-        t.version(),
+        t.clusterKey(),
+        ready ? t.version() + 1 : t.version(),
+        "topology-" + (ready ? t.version() + 1 : t.version()),
         1,
         1,
         List.of(
@@ -345,7 +353,9 @@ final class GatewayBrokerCommandDispatcherTest {
     final var partition = topology.partitions().getFirst();
     return new ClusterTopology(
         topology.clusterId(),
+        topology.clusterKey(),
         topology.version(),
+        topology.digest(),
         2,
         1,
         List.of(
@@ -382,7 +392,9 @@ final class GatewayBrokerCommandDispatcherTest {
     final BrokerEndpoint endpoint = new BrokerEndpoint(brokerId, "127.0.0.1", port, raftPort);
     return new ClusterTopology(
         "cluster-a",
+        1,
         recoveryEpoch,
+        "topology-" + recoveryEpoch,
         1,
         1,
         List.of(

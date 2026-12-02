@@ -17,9 +17,10 @@ import io.grpc.ManagedChannel;
 import io.grpc.stub.StreamObserver;
 import io.taskite.placementdriver.client.TopologyChangeListener;
 import io.taskite.placementdriver.client.mapper.PlacementDriverResponseMapper;
-import io.taskite.placementdriver.protocol.BrokerTopology;
+import io.taskite.placementdriver.protocol.BrokerTopologyUpdate;
 import io.taskite.placementdriver.protocol.GetBrokerTopologyRequest;
 import io.taskite.placementdriver.protocol.PlacementDriverGrpc;
+import io.taskite.placementdriver.protocol.WatchBrokerTopologyRequest;
 import io.taskite.scheduler.Actor;
 import io.taskite.scheduler.ActorSchedulingService;
 import io.taskite.scheduler.ConcurrencyControl;
@@ -30,11 +31,12 @@ import java.util.List;
 import java.util.Objects;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicLong;
+import java.util.function.Supplier;
 
 public final class BrokerTopologyWatch implements AutoCloseable {
   private static final AtomicLong ACTOR_SEQUENCE = new AtomicLong();
 
-  private final List<ManagedChannel> channels;
+  private final Supplier<List<ManagedChannel>> channelsSupplier;
   private final GetBrokerTopologyRequest request;
   private final TopologyChangeListener listener;
   private final long reconnectDelayMillis;
@@ -46,12 +48,12 @@ public final class BrokerTopologyWatch implements AutoCloseable {
   private ScheduledTimer reconnectTimer;
 
   public BrokerTopologyWatch(
-      final List<ManagedChannel> channels,
+      final Supplier<List<ManagedChannel>> channelsSupplier,
       final GetBrokerTopologyRequest request,
       final TopologyChangeListener listener,
       final long reconnectDelayMillis,
       final ActorSchedulingService schedulingService) {
-    this.channels = List.copyOf(channels);
+    this.channelsSupplier = Objects.requireNonNull(channelsSupplier, "channelsSupplier");
     this.request = Objects.requireNonNull(request, "request");
     this.listener = Objects.requireNonNull(listener, "listener");
     this.reconnectDelayMillis = reconnectDelayMillis;
@@ -88,6 +90,7 @@ public final class BrokerTopologyWatch implements AutoCloseable {
     if (closed.get()) {
       return;
     }
+    final List<ManagedChannel> channels = List.copyOf(channelsSupplier.get());
     if (index >= channels.size()) {
       listener.onTopologyWatchFailed(
           previousError == null
@@ -99,15 +102,18 @@ public final class BrokerTopologyWatch implements AutoCloseable {
     PlacementDriverGrpc.newStub(channels.get(index))
         .withWaitForReady()
         .watchBrokerTopology(
-            request,
+            WatchBrokerTopologyRequest.newBuilder()
+                .setClusterId(request.getClusterId())
+                .setAppliedPosition(listener.appliedPosition())
+                .build(),
             new StreamObserver<>() {
               @Override
-              public void onNext(final BrokerTopology value) {
+              public void onNext(final BrokerTopologyUpdate value) {
                 runOnActor(
                     () -> {
                       if (!closed.get()) {
-                        listener.onTopologyChanged(
-                            PlacementDriverResponseMapper.toClusterTopology(value));
+                        listener.onTopologyUpdate(
+                            PlacementDriverResponseMapper.toTopologyUpdate(value));
                       }
                     });
               }

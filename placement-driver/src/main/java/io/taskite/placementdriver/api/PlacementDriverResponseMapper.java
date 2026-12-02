@@ -19,11 +19,14 @@ import io.grpc.Status;
 import io.grpc.StatusException;
 import io.grpc.StatusRuntimeException;
 import io.taskite.placementdriver.api.model.PlacementDriverHttpModel;
+import io.taskite.placementdriver.broker.topology.BrokerTopologyCalculationException;
 import io.taskite.placementdriver.common.mapper.BrokerPartitionStateMapper;
 import io.taskite.placementdriver.common.mapper.PlacementDriverTopologyMapper;
 import io.taskite.placementdriver.protocol.Broker;
 import io.taskite.placementdriver.protocol.BrokerPartitionState;
 import io.taskite.placementdriver.protocol.BrokerTopology;
+import io.taskite.placementdriver.protocol.BrokerTopologyUpdate;
+import io.taskite.placementdriver.protocol.BrokerTopologyUpdateKind;
 import io.taskite.placementdriver.protocol.CreateTimerSubscriptionResponse;
 import io.taskite.placementdriver.protocol.DeleteTimerSubscriptionResponse;
 import io.taskite.placementdriver.protocol.DeregisterBrokerResponse;
@@ -74,6 +77,8 @@ import io.taskite.streamplatform.api.backpressure.BackpressureException;
 import io.taskite.streamplatform.logstream.LoggedEvent;
 import io.taskite.topology.ClusterTopology;
 import io.taskite.topology.MemberRole;
+import io.taskite.topology.TopologyUpdate;
+import io.taskite.topology.TopologyUpdateKind;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.util.Arrays;
@@ -221,7 +226,9 @@ public final class PlacementDriverResponseMapper {
     final BrokerTopology.Builder result =
         BrokerTopology.newBuilder()
             .setClusterId(topology.getClusterId())
-            .setVersion(topology.getVersion())
+            .setClusterKey(topology.getClusterKey())
+            .setAppliedPosition(topology.getAppliedPosition())
+            .setDigest(topology.getDigest())
             .setClusterSize(topology.getClusterSize())
             .setPartitionSize(topology.getPartitionSize())
             .setReplicationFactor(topology.getReplicationFactor())
@@ -235,7 +242,9 @@ public final class PlacementDriverResponseMapper {
     final BrokerTopology.Builder result =
         BrokerTopology.newBuilder()
             .setClusterId(topology.clusterId())
-            .setVersion(topology.version())
+            .setClusterKey(topology.clusterKey())
+            .setAppliedPosition(topology.version())
+            .setDigest(topology.digest())
             .setClusterSize(topology.brokers().size())
             .setPartitionSize(topology.partitionSize())
             .setReplicationFactor(topology.replicationFactor())
@@ -266,6 +275,26 @@ public final class PlacementDriverResponseMapper {
                         .setStatus(partition.status().name())
                         .putAllPriorities(partition.priorities())
                         .setRecoveryEpoch(partition.recoveryEpoch())));
+    return result.build();
+  }
+
+  public BrokerTopologyUpdate toBrokerTopologyUpdate(final TopologyUpdate update) {
+    final BrokerTopologyUpdate.Builder result =
+        BrokerTopologyUpdate.newBuilder()
+            .setClusterId(update.clusterId())
+            .setClusterKey(update.clusterKey())
+            .setAppliedPosition(update.appliedPosition())
+            .setDigest(update.digest())
+            .setKind(
+                switch (update.kind()) {
+                  case SNAPSHOT -> BrokerTopologyUpdateKind.BROKER_TOPOLOGY_SNAPSHOT;
+                  case HEARTBEAT -> BrokerTopologyUpdateKind.BROKER_TOPOLOGY_HEARTBEAT;
+                  case UNAVAILABLE -> BrokerTopologyUpdateKind.BROKER_TOPOLOGY_UNAVAILABLE;
+                  case DELETED -> BrokerTopologyUpdateKind.BROKER_TOPOLOGY_DELETED;
+                });
+    if (update.kind() == TopologyUpdateKind.SNAPSHOT) {
+      result.setTopology(toBrokerTopology(update.topology()));
+    }
     return result.build();
   }
 
@@ -389,6 +418,13 @@ public final class PlacementDriverResponseMapper {
             case PROCESSING_ERROR, NULL_VAL, SBE_UNKNOWN -> Status.INTERNAL;
           };
       return status.withDescription(rejection.getMessage()).withCause(cause);
+    }
+    if (cause instanceof BrokerTopologyCalculationException topologyCalculation) {
+      final Status status =
+          topologyCalculation.status() == BrokerTopologyCalculationException.Status.NOT_FOUND
+              ? Status.NOT_FOUND
+              : Status.UNAVAILABLE;
+      return status.withDescription(topologyCalculation.getMessage()).withCause(cause);
     }
     if (cause instanceof IllegalArgumentException) {
       return Status.INVALID_ARGUMENT.withDescription(messageOf(cause)).withCause(cause);

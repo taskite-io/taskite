@@ -155,7 +155,8 @@ final class GatewayTopologyManagerTest {
   }
 
   private static ClusterTopology topology(final String clusterId) {
-    return new ClusterTopology(clusterId, 1, 1, 1, List.of(), Map.of(), Instant.EPOCH);
+    return new ClusterTopology(
+        clusterId, 1, 1, "topology-1", 1, 1, List.of(), Map.of(), Instant.EPOCH);
   }
 
   private enum ImmediateConcurrencyControl implements ConcurrencyControl {

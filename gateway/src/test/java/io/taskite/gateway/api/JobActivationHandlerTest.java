@@ -228,7 +228,9 @@ final class JobActivationHandlerTest {
       fixture.cache.update(
           new ClusterTopology(
               t.clusterId(),
+              t.clusterKey(),
               t.version() + 1,
+              "topology-" + (t.version() + 1),
               2,
               1,
               List.of(
@@ -367,6 +369,8 @@ final class JobActivationHandlerTest {
           new ClusterTopology(
               "cluster",
               1,
+              1,
+              "topology-1",
               2,
               1,
               List.of(

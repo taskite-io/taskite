@@ -19,6 +19,7 @@ import io.taskite.topology.BrokerEndpoint;
 import io.taskite.topology.ClusterTopology;
 import io.taskite.topology.Partition;
 import io.taskite.topology.PartitionStatus;
+import io.taskite.topology.TopologyDigest;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -53,14 +54,19 @@ public final class BrokerBootstrapTopology {
               new Partition.Membership(List.of(), List.of(), Map.of(), 0),
               PartitionStatus.ACTIVE));
     }
-    return new ClusterTopology(
-        config.clusterId(),
-        0,
-        clusterConfig.partitionSize(),
-        clusterConfig.replicationFactor(),
-        partitions,
-        brokers,
-        Instant.now());
+    final ClusterTopology topology =
+        new ClusterTopology(
+            config.clusterId(),
+            clusterConfig.clusterKey(),
+            0,
+            "",
+            clusterConfig.partitionSize(),
+            clusterConfig.replicationFactor(),
+            partitions,
+            brokers,
+            Instant.now());
+    return topology.withMetadata(
+        topology.clusterKey(), topology.version(), TopologyDigest.calculate(topology));
   }
 
   /**
@@ -75,6 +81,10 @@ public final class BrokerBootstrapTopology {
     if (!config.clusterId().equals(persistedTopology.clusterId())) {
       throw new IllegalArgumentException(
           "Bootstrap topology belongs to another cluster: " + persistedTopology.clusterId());
+    }
+    if (clusterConfig.clusterKey() != persistedTopology.clusterKey()) {
+      throw new IllegalArgumentException(
+          "Bootstrap topology belongs to another cluster generation");
     }
     final Map<String, BrokerEndpoint> brokers = new LinkedHashMap<>(persistedTopology.brokers());
     final List<Partition> partitions = new ArrayList<>();
@@ -95,7 +105,9 @@ public final class BrokerBootstrapTopology {
     }
     return new ClusterTopology(
         config.clusterId(),
+        persistedTopology.clusterKey(),
         persistedTopology.version(),
+        persistedTopology.digest(),
         clusterConfig.partitionSize(),
         clusterConfig.replicationFactor(),
         partitions,

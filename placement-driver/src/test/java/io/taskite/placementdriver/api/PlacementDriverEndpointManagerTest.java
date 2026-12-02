@@ -24,11 +24,11 @@ import io.taskite.placementdriver.api.PlacementDriverEndpointManager.BrokerTopol
 import io.taskite.placementdriver.api.PlacementDriverEndpointManager.PlacementDriverClusterTopologyWatchPort;
 import io.taskite.placementdriver.api.PlacementDriverEndpointManager.WorkerRegistryQueryPort;
 import io.taskite.placementdriver.processing.PlacementDriverProcessors;
-import io.taskite.placementdriver.protocol.BrokerTopology;
-import io.taskite.placementdriver.protocol.GetBrokerTopologyRequest;
+import io.taskite.placementdriver.protocol.BrokerTopologyUpdate;
 import io.taskite.placementdriver.protocol.PlacementDriverTopology;
 import io.taskite.placementdriver.protocol.RegisterWorkerRequest;
 import io.taskite.placementdriver.protocol.RegisterWorkerResponse;
+import io.taskite.placementdriver.protocol.WatchBrokerTopologyRequest;
 import io.taskite.placementdriver.protocol.WatchPlacementDriverTopologyRequest;
 import io.taskite.placementdriver.runtime.PlacementDriverCommandSubmitter;
 import io.taskite.protocol.impl.encoding.ExecuteCommandRequest;
@@ -50,12 +50,12 @@ final class PlacementDriverEndpointManagerTest {
   void reportsUnavailableForGrpcRequestsBeforeRuntimeBinding() {
     final PlacementDriverEndpointManager manager = new PlacementDriverEndpointManager();
     final RecordingObserver<byte[]> command = new RecordingObserver<>();
-    final RecordingObserver<BrokerTopology> brokerTopology = new RecordingObserver<>();
+    final RecordingObserver<BrokerTopologyUpdate> brokerTopology = new RecordingObserver<>();
     final RecordingObserver<PlacementDriverTopology> clusterTopology = new RecordingObserver<>();
     final RecordingObserver<RegisterWorkerResponse> workerRegistration = new RecordingObserver<>();
 
     manager.submitCommand(new byte[0], command);
-    manager.watchBrokerTopology(GetBrokerTopologyRequest.getDefaultInstance(), brokerTopology);
+    manager.watchBrokerTopology(WatchBrokerTopologyRequest.getDefaultInstance(), brokerTopology);
     manager.registerWorker(RegisterWorkerRequest.getDefaultInstance(), workerRegistration);
     manager.watchPlacementDriverClusterTopology(
         WatchPlacementDriverTopologyRequest.getDefaultInstance(), clusterTopology);

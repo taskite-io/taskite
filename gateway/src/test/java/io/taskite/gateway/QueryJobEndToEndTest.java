@@ -521,6 +521,8 @@ final class QueryJobEndToEndTest {
     return new ClusterTopology(
         clusterId,
         1,
+        1,
+        "topology-1",
         partitionSize,
         1,
         partitions,

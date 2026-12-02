@@ -79,7 +79,9 @@ public final class GatewayConfiguration {
         new GatewayConfig.PlacementDriver(
             placementDriver.endpoints(),
             placementDriver.requestTimeout(),
-            placementDriver.topologyRefreshInterval()),
+            placementDriver.topologyReconciliationInterval(),
+            placementDriver.topologyHeartbeatGrace(),
+            placementDriver.topologyReconciliationJitter()),
         new GatewayConfig.Broker(broker.requestTimeout(), broker.maxRetries()),
         new GatewayConfig.Threads(threads.management()),
         new GatewayConfig.MultiTenancy(
@@ -106,18 +108,42 @@ public final class GatewayConfiguration {
   }
 
   public record PlacementDriver(
-      String endpoints, Duration requestTimeout, Duration topologyRefreshInterval) {
+      String endpoints,
+      Duration requestTimeout,
+      Duration topologyReconciliationInterval,
+      Duration topologyHeartbeatGrace,
+      double topologyReconciliationJitter) {
+    public PlacementDriver(
+        final String endpoints,
+        final Duration requestTimeout,
+        final Duration topologyReconciliationInterval) {
+      this(
+          endpoints,
+          requestTimeout,
+          topologyReconciliationInterval,
+          GatewayConfig.DEFAULT_TOPOLOGY_HEARTBEAT_GRACE,
+          GatewayConfig.DEFAULT_TOPOLOGY_RECONCILIATION_JITTER);
+    }
+
+    @ConstructorBinding
     public PlacementDriver(
         @DefaultValue("127.0.0.1:26501") final String endpoints,
         @DefaultValue("10s") final Duration requestTimeout,
-        @DefaultValue("5s") final Duration topologyRefreshInterval) {
+        @DefaultValue("5m") final Duration topologyReconciliationInterval,
+        @DefaultValue("45s") final Duration topologyHeartbeatGrace,
+        @DefaultValue("0.2") final double topologyReconciliationJitter) {
       this.endpoints = endpoints == null ? "127.0.0.1:26501" : endpoints;
       this.requestTimeout =
           requestTimeout == null ? GatewayConfig.DEFAULT_PD_REQUEST_TIMEOUT : requestTimeout;
-      this.topologyRefreshInterval =
-          topologyRefreshInterval == null
-              ? GatewayConfig.DEFAULT_TOPOLOGY_REFRESH_INTERVAL
-              : topologyRefreshInterval;
+      this.topologyReconciliationInterval =
+          topologyReconciliationInterval == null
+              ? GatewayConfig.DEFAULT_TOPOLOGY_RECONCILIATION_INTERVAL
+              : topologyReconciliationInterval;
+      this.topologyHeartbeatGrace =
+          topologyHeartbeatGrace == null
+              ? GatewayConfig.DEFAULT_TOPOLOGY_HEARTBEAT_GRACE
+              : topologyHeartbeatGrace;
+      this.topologyReconciliationJitter = topologyReconciliationJitter;
     }
   }
 

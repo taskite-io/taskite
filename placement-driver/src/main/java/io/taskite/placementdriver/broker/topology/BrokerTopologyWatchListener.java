@@ -14,9 +14,20 @@
 package io.taskite.placementdriver.broker.topology;
 
 import io.taskite.topology.ClusterTopology;
+import io.taskite.topology.TopologyUpdate;
 
 public interface BrokerTopologyWatchListener {
-  void onBrokerTopology(ClusterTopology topology);
+  default void onBrokerTopologyUpdate(final TopologyUpdate update) {
+    switch (update.kind()) {
+      case SNAPSHOT -> onBrokerTopology(update.topology());
+      case UNAVAILABLE, DELETED -> onBrokerTopologyUnavailable(update.clusterId());
+      case HEARTBEAT -> onBrokerTopologyHeartbeat(update);
+    }
+  }
+
+  default void onBrokerTopology(final ClusterTopology topology) {}
 
   default void onBrokerTopologyUnavailable(final String clusterId) {}
+
+  default void onBrokerTopologyHeartbeat(final TopologyUpdate update) {}
 }

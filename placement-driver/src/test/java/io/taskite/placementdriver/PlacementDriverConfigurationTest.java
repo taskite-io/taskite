@@ -135,6 +135,7 @@ final class PlacementDriverConfigurationTest {
           assertEquals(List.of(), configuration.consensus().bootstrapPeers());
           assertEquals(Duration.ofSeconds(5), configuration.broker().client().requestTimeout());
           assertEquals(2, configuration.broker().client().maxRetries());
+          assertEquals(Duration.ofSeconds(15), configuration.topologyStream().heartbeatInterval());
         });
   }
 
@@ -150,6 +151,13 @@ final class PlacementDriverConfigurationTest {
             new PlacementDriverConfiguration.Snapshot(
                     Duration.ofMinutes(15), DataSize.ofMegabytes(1))
                 .policy());
+  }
+
+  @Test
+  void shouldRejectInvalidTopologyStreamHeartbeatInterval() {
+    assertThrows(
+        IllegalArgumentException.class,
+        () -> new PlacementDriverConfiguration.TopologyStream(Duration.ZERO).validate());
   }
 
   @Test
@@ -181,6 +189,8 @@ final class PlacementDriverConfigurationTest {
               election-timeout: 1800ms
               heartbeat-interval: 400ms
               bootstrap-peers: "meta-1@10.0.0.1:29201:29301,meta-0@10.0.0.0:29200:29300"
+            topology-stream:
+              heartbeat-interval: 16s
             storage:
               data-dir: /var/lib/pd/meta-2
               snapshot:
@@ -216,6 +226,7 @@ final class PlacementDriverConfigurationTest {
     assertEquals(29302, configuration.network().raftPort());
     assertEquals(Duration.ofMillis(1800), configuration.consensus().electionTimeout());
     assertEquals(Duration.ofMillis(400), configuration.consensus().heartbeatInterval());
+    assertEquals(Duration.ofSeconds(16), configuration.topologyStream().heartbeatInterval());
     assertEquals(Duration.ofMinutes(20), configuration.storage().snapshot().interval());
     assertEquals(DataSize.ofMegabytes(256), configuration.storage().snapshot().logSizeThreshold());
     assertEquals(75, configuration.changeHistoryLimit());

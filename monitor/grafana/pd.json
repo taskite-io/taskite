@@ -2110,6 +2110,48 @@
       "fieldConfig": {"defaults": {"unit": "short"}, "overrides": []},
       "targets": [{"refId": "A", "expr": "max by (cluster, partition, reason) (taskite_pd_broker_partition_change_blocked_reason{pd_node=~\"$pd_node\",cluster=~\"$cluster\"}) > 0", "instant": true, "format": "table"}],
       "options": {"showHeader": true}
+    },
+    {
+      "id": 99,
+      "type": "row",
+      "title": "Topology Stream",
+      "collapsed": false,
+      "panels": [],
+      "gridPos": {"h": 1, "w": 24, "x": 0, "y": 70}
+    },
+    {
+      "id": 100,
+      "type": "timeseries",
+      "title": "Topology Stream Subscriptions",
+      "description": "Active Broker and Gateway topology streams on the selected PD replicas.",
+      "datasource": {"type": "prometheus", "uid": "${DS_PROMETHEUS}"},
+      "gridPos": {"h": 7, "w": 12, "x": 0, "y": 71},
+      "fieldConfig": {"defaults": {"unit": "short", "min": 0}, "overrides": []},
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum by (cluster) (taskite_pd_topology_stream_subscriptions{pd_node=~\"$pd_node\",cluster=~\"$cluster\"})",
+          "legendFormat": "{{cluster}}"
+        }
+      ],
+      "options": {"legend": {"displayMode": "list", "placement": "bottom"}, "tooltip": {"mode": "multi"}}
+    },
+    {
+      "id": 101,
+      "type": "timeseries",
+      "title": "Topology Stream Updates / s",
+      "description": "Snapshot, unavailable and deleted topology updates published by PD replicas.",
+      "datasource": {"type": "prometheus", "uid": "${DS_PROMETHEUS}"},
+      "gridPos": {"h": 7, "w": 12, "x": 12, "y": 71},
+      "fieldConfig": {"defaults": {"unit": "ops", "min": 0}, "overrides": []},
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum by (cluster, kind) (rate(taskite_pd_topology_stream_updates_total{pd_node=~\"$pd_node\",cluster=~\"$cluster\"}[$__rate_interval]))",
+          "legendFormat": "{{cluster}} / {{kind}}"
+        }
+      ],
+      "options": {"legend": {"displayMode": "list", "placement": "bottom"}, "tooltip": {"mode": "multi"}}
     }
   ],
   "refresh": "10s",
@@ -2179,7 +2221,7 @@
           "type": "prometheus",
           "uid": "${DS_PROMETHEUS}"
         },
-        "definition": "label_values({__name__=~\"taskite_pd_broker_status|taskite_pd_cluster_partitions|taskite_pd_broker_change_operations|taskite_pd_job_subscription_distribution_targets|taskite_pd_partition_election_.*\"}, cluster)",
+        "definition": "label_values({__name__=~\"taskite_pd_broker_status|taskite_pd_cluster_partitions|taskite_pd_broker_change_operations|taskite_pd_job_subscription_distribution_targets|taskite_pd_partition_election_.*|taskite_pd_topology_stream_subscriptions|taskite_pd_topology_stream_updates_total\"}, cluster)",
         "hide": 0,
         "includeAll": true,
         "label": "Cluster",
@@ -2187,7 +2229,7 @@
         "name": "cluster",
         "options": [],
         "query": {
-          "query": "label_values({__name__=~\"taskite_pd_broker_status|taskite_pd_cluster_partitions|taskite_pd_broker_change_operations|taskite_pd_job_subscription_distribution_targets|taskite_pd_partition_election_.*\"}, cluster)",
+          "query": "label_values({__name__=~\"taskite_pd_broker_status|taskite_pd_cluster_partitions|taskite_pd_broker_change_operations|taskite_pd_job_subscription_distribution_targets|taskite_pd_partition_election_.*|taskite_pd_topology_stream_subscriptions|taskite_pd_topology_stream_updates_total\"}, cluster)",
           "refId": "PrometheusVariableQueryEditor-Cluster"
         },
         "refresh": 2,

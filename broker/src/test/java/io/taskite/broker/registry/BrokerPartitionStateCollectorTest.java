@@ -81,6 +81,8 @@ final class BrokerPartitionStateCollectorTest {
               "demo",
               1,
               1,
+              "topology-1",
+              1,
               1,
               List.of(
                   new Partition(
@@ -190,6 +192,8 @@ final class BrokerPartitionStateCollectorTest {
           new ClusterTopology(
               "demo",
               1,
+              1,
+              "topology-1",
               1,
               1,
               List.of(

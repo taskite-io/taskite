@@ -42,6 +42,7 @@ final class PartitionAdmitProcessorTest {
       @TempDir Path directory) {
     try (var storage = new PartitionStorage(directory)) {
       final var state = new MutableProcessingState(new StateStoreProcessingStore(storage));
+      state.getBrokerClusterState().remember("demo", 1);
       state
           .getBrokerClusterConfigState()
           .putClusterConfig("demo", new BrokerClusterConfig(1, 2, 1));

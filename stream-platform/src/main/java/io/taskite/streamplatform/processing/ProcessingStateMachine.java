@@ -174,7 +174,7 @@ final class ProcessingStateMachine {
         appliedPositionConsumer.accept(entry.getPosition());
         final LoggedEvent committedRecord = LoggedEvent.ofRecord(entry.getKey(), metadata, value);
         commandResponseObserver.onResponse(committedRecord);
-        committedRecordObserver.onProcessed(committedRecord);
+        committedRecordObserver.onProcessed(committedRecord, entry.getPosition());
         processingMetrics.onSkipped();
         updateConsumedPosition(entry.getPosition());
       } else if (typedRecord.shouldSkipProcessing()) {

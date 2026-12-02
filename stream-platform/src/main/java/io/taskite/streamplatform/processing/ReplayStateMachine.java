@@ -230,7 +230,7 @@ final class ReplayStateMachine {
     }
 
     final DbTransaction transaction = storage.getCurrentTransaction();
-    final List<LoggedEvent> committedRecords = new ArrayList<>();
+    final List<CommittedRecord> committedRecords = new ArrayList<>();
     long consumedPosition = entry.getPosition();
     long replayedEventPosition = UNSET_POSITION;
     try {
@@ -279,7 +279,7 @@ final class ReplayStateMachine {
 
   private long applyRecord(
       final ReplayRecord record,
-      final List<LoggedEvent> committedRecords,
+      final List<CommittedRecord> committedRecords,
       final long replayedEventPosition) {
     long latestReplayedEventPosition = replayedEventPosition;
     if (record.recordType() == RecordType.EVENT) {
@@ -292,7 +292,9 @@ final class ReplayStateMachine {
           Math.max(latestReplayedEventPosition, typedRecord.getPosition());
     }
     committedRecords.add(
-        LoggedEvent.ofRecord(record.typedRecord().getKey(), record.metadata(), record.value()));
+        new CommittedRecord(
+            LoggedEvent.ofRecord(record.typedRecord().getKey(), record.metadata(), record.value()),
+            record.typedRecord().getPosition()));
     return latestReplayedEventPosition;
   }
 
@@ -314,12 +316,15 @@ final class ReplayStateMachine {
 
   private void notifyCommitted(final ReplayRecord record) {
     notifyCommitted(
-        LoggedEvent.ofRecord(record.typedRecord().getKey(), record.metadata(), record.value()));
+        new CommittedRecord(
+            LoggedEvent.ofRecord(record.typedRecord().getKey(), record.metadata(), record.value()),
+            record.typedRecord().getPosition()));
   }
 
-  private void notifyCommitted(final LoggedEvent committedRecord) {
-    deliverResponse(committedRecord);
-    committedRecordObserver.onProcessed(committedRecord);
+  private void notifyCommitted(final CommittedRecord committedRecord) {
+    deliverResponse(committedRecord.record());
+    committedRecordObserver.onProcessed(
+        committedRecord.record(), committedRecord.appliedPosition());
   }
 
   private void deliverResponse(final LoggedEvent response) {
@@ -332,6 +337,8 @@ final class ReplayStateMachine {
           error);
     }
   }
+
+  private record CommittedRecord(LoggedEvent record, long appliedPosition) {}
 
   private void applyEvent(final TypedRecordImpl typedRecord) {
     final EventAppliers eventAppliers = processorContext.getEventAppliers();

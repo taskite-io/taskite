@@ -21,8 +21,12 @@ taskite:
       endpoints: ${TASKITE_GATEWAY_PLACEMENT_DRIVER_ENDPOINTS:127.0.0.1:26501}
       # Timeout for each Gateway -> PD RPC.
       request-timeout: ${TASKITE_GATEWAY_PLACEMENT_DRIVER_REQUEST_TIMEOUT:10s}
-      # Environment: TASKITE_GATEWAY_PLACEMENT_DRIVER_TOPOLOGY_REFRESH_INTERVAL
-      topology-refresh-interval: ${TASKITE_GATEWAY_PLACEMENT_DRIVER_TOPOLOGY_REFRESH_INTERVAL:5s}
+      # Low-frequency full topology query used to reconcile a healthy topology stream.
+      topology-reconciliation-interval: ${TASKITE_GATEWAY_PLACEMENT_DRIVER_TOPOLOGY_RECONCILIATION_INTERVAL:5m}
+      # Maximum silence from the PD topology stream before the Gateway reconnects.
+      topology-heartbeat-grace: ${TASKITE_GATEWAY_PLACEMENT_DRIVER_TOPOLOGY_HEARTBEAT_GRACE:45s}
+      # Symmetric random offset applied to reconciliation queries.
+      topology-reconciliation-jitter: ${TASKITE_GATEWAY_PLACEMENT_DRIVER_TOPOLOGY_RECONCILIATION_JITTER:0.2}
     broker:
       # Sets the timeout for each Gateway -> Broker gRPC request attempt. Timed-out commands are not
       # retried because their commit outcome may be unknown. It does not configure the

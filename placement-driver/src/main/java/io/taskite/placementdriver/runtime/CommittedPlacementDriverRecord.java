@@ -16,8 +16,15 @@ package io.taskite.placementdriver.runtime;
 import io.taskite.streamplatform.logstream.LoggedEvent;
 import java.util.Objects;
 
-public record CommittedPlacementDriverRecord(LoggedEvent record) {
+public record CommittedPlacementDriverRecord(LoggedEvent record, long appliedPosition) {
   public CommittedPlacementDriverRecord {
     Objects.requireNonNull(record, "record");
+    if (appliedPosition < 0) {
+      throw new IllegalArgumentException("appliedPosition must not be negative");
+    }
+  }
+
+  public CommittedPlacementDriverRecord(final LoggedEvent record) {
+    this(record, 0);
   }
 }

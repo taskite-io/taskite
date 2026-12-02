@@ -23,6 +23,7 @@ import io.taskite.placementdriver.state.immutable.ProcessingState;
 import io.taskite.topology.BrokerEndpoint;
 import io.taskite.topology.ClusterTopology;
 import io.taskite.topology.Partition;
+import io.taskite.topology.TopologyDigest;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -38,11 +39,25 @@ public final class BrokerTopologyCalculator {
   }
 
   public ClusterTopology calculateBrokerTopology(final String clusterId, final Instant updatedAt) {
-    return calculateBrokerTopologySnapshot(clusterId, updatedAt).topology();
+    return calculateBrokerTopology(clusterId, state.getVersion(), updatedAt);
+  }
+
+  public ClusterTopology calculateBrokerTopology(
+      final String clusterId, final long appliedPosition, final Instant updatedAt) {
+    return calculateBrokerTopologySnapshot(clusterId, appliedPosition, updatedAt).topology();
+  }
+
+  public long clusterKey(final String clusterId) {
+    return state.getBrokerClusterState().clusterKey(clusterId);
   }
 
   public BrokerTopologySnapshot calculateBrokerTopologySnapshot(
       final String clusterId, final Instant updatedAt) {
+    return calculateBrokerTopologySnapshot(clusterId, state.getVersion(), updatedAt);
+  }
+
+  public BrokerTopologySnapshot calculateBrokerTopologySnapshot(
+      final String clusterId, final long appliedPosition, final Instant updatedAt) {
     final BrokerClusterConfig config =
         state
             .getBrokerClusterConfigState()
@@ -168,16 +183,24 @@ public final class BrokerTopologyCalculator {
               placement.status(),
               !leaderId.isBlank() && !destructiveChange));
     }
-    return new BrokerTopologySnapshot(
-        config.clusterSize(),
+    final long clusterKey = clusterKey(clusterId);
+    final ClusterTopology topologyWithoutDigest =
         new ClusterTopology(
             clusterId,
-            state.getVersion(),
+            clusterKey,
+            appliedPosition,
+            "",
             config.partitionSize(),
             config.replicationFactor(),
             partitions,
             brokers,
-            updatedAt),
+            updatedAt);
+    final ClusterTopology topology =
+        topologyWithoutDigest.withMetadata(
+            clusterKey, appliedPosition, TopologyDigest.calculate(topologyWithoutDigest));
+    return new BrokerTopologySnapshot(
+        config.clusterSize(),
+        topology,
         brokers.keySet().stream().map(registrationsById::get).toList());
   }
 }

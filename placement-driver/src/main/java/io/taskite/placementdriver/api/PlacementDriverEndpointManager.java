@@ -25,6 +25,7 @@ import io.taskite.placementdriver.api.model.PlacementDriverHttpRequestModel.Reco
 import io.taskite.placementdriver.api.model.PlacementDriverHttpRequestModel.RedistributeJobSubscriptionRequest;
 import io.taskite.placementdriver.common.mapper.PlacementDriverTopologyMapper;
 import io.taskite.placementdriver.protocol.BrokerTopology;
+import io.taskite.placementdriver.protocol.BrokerTopologyUpdate;
 import io.taskite.placementdriver.protocol.CreateTimerSubscriptionRequest;
 import io.taskite.placementdriver.protocol.CreateTimerSubscriptionResponse;
 import io.taskite.placementdriver.protocol.DeleteTimerSubscriptionRequest;
@@ -49,6 +50,7 @@ import io.taskite.placementdriver.protocol.RenewWorkerRequest;
 import io.taskite.placementdriver.protocol.RenewWorkerResponse;
 import io.taskite.placementdriver.protocol.UpdatePlacementDriverTopologyRequest;
 import io.taskite.placementdriver.protocol.UpdatePlacementDriverTopologyResponse;
+import io.taskite.placementdriver.protocol.WatchBrokerTopologyRequest;
 import io.taskite.placementdriver.protocol.WatchPlacementDriverTopologyRequest;
 import io.taskite.placementdriver.runtime.PlacementDriverCommandSubmitter;
 import io.taskite.placementdriver.runtime.PlacementDriverNodeSnapshot;
@@ -69,7 +71,6 @@ import io.taskite.protocol.record.value.placementdriver.topology.TopologyQueryRe
 import io.taskite.scheduler.future.ActorFuture;
 import io.taskite.scheduler.future.CompletableActorFuture;
 import io.taskite.streamplatform.api.record.TypedEventRegistry;
-import io.taskite.topology.ClusterTopology;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -651,8 +652,8 @@ public final class PlacementDriverEndpointManager {
   }
 
   public void watchBrokerTopology(
-      final GetBrokerTopologyRequest request,
-      final StreamObserver<BrokerTopology> responseObserver) {
+      final WatchBrokerTopologyRequest request,
+      final StreamObserver<BrokerTopologyUpdate> responseObserver) {
     final Binding current = bindingOrReportUnavailable(responseObserver);
     if (current == null) {
       return;
@@ -663,12 +664,8 @@ public final class PlacementDriverEndpointManager {
             .brokerTopologyWatchPort()
             .watchBrokerTopology(
                 request.getClusterId(),
-                topology -> responseObserver.onNext(responseMapper.toBrokerTopology(topology)),
-                clusterId ->
-                    responseObserver.onError(
-                        Status.NOT_FOUND
-                            .withDescription("CLUSTER_NOT_REGISTERED: " + clusterId)
-                            .asRuntimeException())));
+                request.getAppliedPosition(),
+                update -> responseObserver.onNext(responseMapper.toBrokerTopologyUpdate(update))));
     closeOnCancel(responseObserver, subscription);
   }
 
@@ -856,8 +853,8 @@ public final class PlacementDriverEndpointManager {
   public interface BrokerTopologyWatchPort {
     AutoCloseable watchBrokerTopology(
         String clusterId,
-        Consumer<ClusterTopology> topologyListener,
-        Consumer<String> unavailableListener);
+        long requiredAppliedPosition,
+        Consumer<io.taskite.topology.TopologyUpdate> topologyListener);
   }
 
   @FunctionalInterface

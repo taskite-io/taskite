@@ -1040,7 +1040,7 @@ final class CommandDistributionTest {
               PartitionStatus.ACTIVE));
     }
     return new ClusterTopology(
-        CLUSTER_ID, 1, partitionCount, 1, partitions, brokers, Instant.EPOCH);
+        CLUSTER_ID, 1, 1, "topology-1", partitionCount, 1, partitions, brokers, Instant.EPOCH);
   }
 
   private static BrokerDistributionRoute route(final ClusterTopology topology) {
