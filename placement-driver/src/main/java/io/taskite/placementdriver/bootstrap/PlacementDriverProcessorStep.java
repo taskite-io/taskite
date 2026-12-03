@@ -33,7 +33,8 @@ public final class PlacementDriverProcessorStep
             () -> {
               context.processorDependencies(
                   PlacementDriverProcessorDependencies.create(
-                      context.config().registrationPolicy()));
+                      context.config().registrationPolicy(),
+                      context.config().broker().migration().policy()));
               context.eventRegistry(PlacementDriverProcessors.createEventRegistry());
               return context;
             });

@@ -15,9 +15,11 @@ package io.taskite.placementdriver.processing.broker.cluster;
 
 import static org.junit.jupiter.api.Assertions.*;
 
+import io.taskite.placementdriver.PlacementDriverConfiguration;
 import io.taskite.placementdriver.broker.cluster.*;
 import io.taskite.placementdriver.broker.cluster.BrokerPartitionChangeStatus;
 import io.taskite.placementdriver.common.mapper.BrokerPartitionChangeRecordMapper;
+import io.taskite.placementdriver.processing.PlacementDriverProcessorDependencies;
 import io.taskite.placementdriver.state.appliers.*;
 import io.taskite.placementdriver.state.immutable.BrokerClusterConfig;
 import io.taskite.placementdriver.state.mutable.MutableProcessingState;
@@ -69,6 +71,29 @@ final class PartitionAdmitProcessorTest {
       assertEquals(
           BrokerPartitionChangeStatus.QUEUED,
           state.getBrokerTopologyChangeState().changePlan("demo", "p2").orElseThrow().status());
+      final var config =
+          new PlacementDriverConfiguration(
+              "meta-0",
+              null,
+              null,
+              null,
+              50,
+              new PlacementDriverConfiguration.BrokerConfiguration(
+                  PlacementDriverConfiguration.DEFAULT_BROKER_LEASE_TIMEOUT,
+                  null,
+                  new PlacementDriverConfiguration.BrokerMigrationConfiguration(2, 2, 2)),
+              null,
+              null);
+      final var dependencies =
+          PlacementDriverProcessorDependencies.create(
+              config.registrationPolicy(), config.broker().migration().policy());
+      final var expanded = process(state, second, dependencies.migrationPolicy());
+      assertNull(expanded.reason);
+      assertEquals(BrokerPartitionChangeIntent.ADMITTED, expanded.intent);
+      new PartitionChangeAdmittedApplier(state).applyState(3, expanded.event);
+      assertEquals(
+          BrokerPartitionChangeStatus.PENDING,
+          state.getBrokerTopologyChangeState().changePlan("demo", "p2").orElseThrow().status());
     }
   }
 
@@ -83,9 +108,14 @@ final class PartitionAdmitProcessorTest {
   }
 
   private static Capture process(MutableProcessingState state, ChangePlan plan) {
+    return process(state, plan, BrokerMigrationPolicy.DEFAULT);
+  }
+
+  private static Capture process(
+      MutableProcessingState state, ChangePlan plan, BrokerMigrationPolicy policy) {
     final var capture = new Capture();
     final var value = BrokerPartitionChangeRecordMapper.fromPlan(plan);
-    new PartitionAdmitProcessor(new Context(state, capture))
+    new PartitionAdmitProcessor(new Context(state, capture), policy)
         .processRecord(
             new TypedRecord<>() {
               public long getKey() {

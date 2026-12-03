@@ -13,7 +13,8 @@
  */
 package io.taskite.placementdriver.processing.topology;
 
-import io.taskite.placementdriver.broker.cluster.BrokerMigrationBudget;
+import io.taskite.placementdriver.broker.cluster.BrokerMigrationAdmission;
+import io.taskite.placementdriver.broker.cluster.BrokerMigrationPolicy;
 import io.taskite.placementdriver.broker.cluster.BrokerOperationEffectVerifier;
 import io.taskite.placementdriver.broker.cluster.BrokerOperationSafety;
 import io.taskite.placementdriver.broker.cluster.BrokerPartitionChangeStatus;
@@ -55,12 +56,21 @@ public final class PartitionExecuteProcessor
   private final ProcessingState state;
   private final Writers writers;
   private final TopologyMembershipChangeExecutor executor;
+  private final BrokerMigrationPolicy migrationPolicy;
 
   public PartitionExecuteProcessor(
       final TypedRecordProcessorContext context, final TopologyMembershipChangeExecutor executor) {
+    this(context, executor, BrokerMigrationPolicy.DEFAULT);
+  }
+
+  public PartitionExecuteProcessor(
+      final TypedRecordProcessorContext context,
+      final TopologyMembershipChangeExecutor executor,
+      final BrokerMigrationPolicy migrationPolicy) {
     state = context.getProcessingState(ProcessingState.class);
     writers = context.getWriters();
     this.executor = executor;
+    this.migrationPolicy = migrationPolicy;
   }
 
   @Override
@@ -97,7 +107,7 @@ public final class PartitionExecuteProcessor
     }
     if (plan.status() == BrokerPartitionChangeStatus.QUEUED) {
       update(entry.ready(now + 1000));
-      if (BrokerMigrationBudget.canAdmit(state, plan, BrokerMigrationBudget.DEFAULT)) {
+      if (BrokerMigrationAdmission.canAdmit(state, plan, migrationPolicy)) {
         command(BrokerPartitionChangeIntent.ADMIT, plan);
       }
       return;

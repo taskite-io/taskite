@@ -26,7 +26,7 @@ import static org.mockito.Mockito.when;
 
 import io.taskite.placementdriver.broker.cluster.BrokerClusterChangeDispatchResult;
 import io.taskite.placementdriver.broker.cluster.BrokerClusterChangeTransport;
-import io.taskite.placementdriver.broker.cluster.BrokerMigrationBudget;
+import io.taskite.placementdriver.broker.cluster.BrokerMigrationAdmission;
 import io.taskite.placementdriver.broker.cluster.BrokerOperationSafety;
 import io.taskite.placementdriver.broker.cluster.BrokerPartitionChangeStatus;
 import io.taskite.placementdriver.broker.cluster.BrokerTopologyOperationRequests;
@@ -665,7 +665,8 @@ final class BrokerOperationExecutionTest {
         state.getBrokerTopologyChangeState().changePlan("demo", changeId).orElseThrow();
     new PartitionChangeAdmittedApplier(state)
         .applyState(
-            3, BrokerPartitionChangeRecordMapper.fromPlan(BrokerMigrationBudget.admit(queued, 1)));
+            3,
+            BrokerPartitionChangeRecordMapper.fromPlan(BrokerMigrationAdmission.admit(queued, 1)));
   }
 
   private static void renewLeaderReport(final MutableProcessingState state) {

@@ -16,6 +16,7 @@ package io.taskite.placementdriver;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
+import io.taskite.placementdriver.broker.cluster.BrokerMigrationPolicy;
 import io.taskite.streamplatform.api.backpressure.BackpressureConfiguration;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
@@ -23,6 +24,8 @@ import java.time.Duration;
 import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.boot.context.properties.bind.Bindable;
 import org.springframework.boot.context.properties.bind.Binder;
@@ -135,8 +138,43 @@ final class PlacementDriverConfigurationTest {
           assertEquals(List.of(), configuration.consensus().bootstrapPeers());
           assertEquals(Duration.ofSeconds(5), configuration.broker().client().requestTimeout());
           assertEquals(2, configuration.broker().client().maxRetries());
+          assertEquals(
+              new BrokerMigrationPolicy(1, 1, 1), configuration.broker().migration().policy());
           assertEquals(Duration.ofSeconds(15), configuration.topologyStream().heartbeatInterval());
+          configuration.validate();
         });
+  }
+
+  @Test
+  void shouldUseDefaultsForPartialMigrationConfiguration() {
+    contextRunner
+        .withPropertyValues("taskite.pd.broker.migration.max-concurrent-partitions=4")
+        .run(
+            context -> {
+              final var configuration = context.getBean(PlacementDriverConfiguration.class);
+              configuration.validate();
+              assertEquals(
+                  new BrokerMigrationPolicy(4, 1, 1), configuration.broker().migration().policy());
+            });
+  }
+
+  @ParameterizedTest
+  @ValueSource(
+      strings = {
+        "max-concurrent-partitions",
+        "max-incoming-learners-per-broker",
+        "max-affected-per-broker"
+      })
+  void shouldRejectNonPositiveMigrationLimits(final String property) {
+    for (final int limit : List.of(0, -1)) {
+      contextRunner
+          .withPropertyValues("taskite.pd.broker.migration." + property + "=" + limit)
+          .run(
+              context ->
+                  assertThrows(
+                      IllegalArgumentException.class,
+                      () -> context.getBean(PlacementDriverConfiguration.class).validate()));
+    }
   }
 
   @Test
@@ -202,6 +240,10 @@ final class PlacementDriverConfigurationTest {
               client:
                 request-timeout: 8s
                 max-retries: 4
+              migration:
+                max-concurrent-partitions: 4
+                max-incoming-learners-per-broker: 2
+                max-affected-per-broker: 3
             worker:
               lease-timeout: 42s
               offline-retention: 44s
@@ -236,6 +278,7 @@ final class PlacementDriverConfigurationTest {
     assertEquals(Path.of("/var/lib/pd/meta-2"), configuration.storage().dataDir());
     assertEquals(Duration.ofSeconds(8), configuration.broker().client().requestTimeout());
     assertEquals(4, configuration.broker().client().maxRetries());
+    assertEquals(new BrokerMigrationPolicy(4, 2, 3), configuration.broker().migration().policy());
     assertEquals(List.of("meta-0", "meta-1"), peerIds(configuration));
   }
 
@@ -386,7 +429,7 @@ final class PlacementDriverConfigurationTest {
                     29001,
                     29101,
                     50,
-                    new PlacementDriverConfiguration.BrokerLeaseConfiguration(Duration.ZERO),
+                    new PlacementDriverConfiguration.BrokerConfiguration(Duration.ZERO),
                     defaultsWorker(),
                     "")
                 .validate());
@@ -449,7 +492,7 @@ final class PlacementDriverConfigurationTest {
       final int grpcPort,
       final int raftPort,
       final int changeHistoryLimit,
-      final PlacementDriverConfiguration.BrokerLeaseConfiguration broker,
+      final PlacementDriverConfiguration.BrokerConfiguration broker,
       final PlacementDriverConfiguration.WorkerLeaseConfiguration worker,
       final String peers) {
     return new PlacementDriverConfiguration(
@@ -464,8 +507,8 @@ final class PlacementDriverConfigurationTest {
         null);
   }
 
-  private static PlacementDriverConfiguration.BrokerLeaseConfiguration defaultsBroker() {
-    return PlacementDriverConfiguration.BrokerLeaseConfiguration.defaults();
+  private static PlacementDriverConfiguration.BrokerConfiguration defaultsBroker() {
+    return PlacementDriverConfiguration.BrokerConfiguration.defaults();
   }
 
   private static PlacementDriverConfiguration.WorkerLeaseConfiguration defaultsWorker() {

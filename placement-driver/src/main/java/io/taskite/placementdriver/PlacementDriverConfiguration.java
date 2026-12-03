@@ -14,6 +14,7 @@
 package io.taskite.placementdriver;
 
 import io.taskite.broker.client.BrokerClientConfig;
+import io.taskite.placementdriver.broker.cluster.BrokerMigrationPolicy;
 import io.taskite.snapshot.SnapshotPolicy;
 import io.taskite.streamplatform.api.backpressure.BackpressureConfiguration;
 import io.taskite.streamplatform.runtime.StreamPartitionConfig;
@@ -53,7 +54,7 @@ public final class PlacementDriverConfiguration {
   private final Consensus consensus;
   private final Storage storage;
   private final int changeHistoryLimit;
-  private final BrokerLeaseConfiguration broker;
+  private final BrokerConfiguration broker;
   private final WorkerLeaseConfiguration worker;
   private final BackpressureConfiguration backpressure;
   private final TopologyStream topologyStream;
@@ -65,7 +66,7 @@ public final class PlacementDriverConfiguration {
       @DefaultValue final Consensus consensus,
       @DefaultValue final Storage storage,
       @DefaultValue("50") final int changeHistoryLimit,
-      @DefaultValue final BrokerLeaseConfiguration broker,
+      @DefaultValue final BrokerConfiguration broker,
       @DefaultValue final WorkerLeaseConfiguration worker,
       @DefaultValue final BackpressureConfiguration backpressure,
       @DefaultValue final TopologyStream topologyStream) {
@@ -80,7 +81,7 @@ public final class PlacementDriverConfiguration {
                 : configuredStorage.dataDir(),
             configuredStorage.snapshot());
     this.changeHistoryLimit = changeHistoryLimit;
-    this.broker = broker == null ? BrokerLeaseConfiguration.defaults() : broker;
+    this.broker = broker == null ? BrokerConfiguration.defaults() : broker;
     this.worker = worker == null ? WorkerLeaseConfiguration.defaults() : worker;
     this.backpressure = backpressure == null ? BackpressureConfiguration.defaults() : backpressure;
     this.topologyStream = topologyStream == null ? TopologyStream.defaults() : topologyStream;
@@ -92,7 +93,7 @@ public final class PlacementDriverConfiguration {
       final Consensus consensus,
       final Storage storage,
       final int changeHistoryLimit,
-      final BrokerLeaseConfiguration broker,
+      final BrokerConfiguration broker,
       final WorkerLeaseConfiguration worker,
       final BackpressureConfiguration backpressure) {
     this(
@@ -127,7 +128,7 @@ public final class PlacementDriverConfiguration {
     return changeHistoryLimit;
   }
 
-  public BrokerLeaseConfiguration broker() {
+  public BrokerConfiguration broker() {
     return broker;
   }
 
@@ -183,6 +184,7 @@ public final class PlacementDriverConfiguration {
     }
     storage.snapshot().policy();
     broker.client().validate();
+    broker.migration().policy();
     if (changeHistoryLimit <= 0) {
       throw new IllegalArgumentException(
           "placement-driver changeHistoryLimit must be greater than zero");
@@ -423,21 +425,47 @@ public final class PlacementDriverConfiguration {
     }
   }
 
-  public record BrokerLeaseConfiguration(Duration leaseTimeout, BrokerClientConfiguration client) {
+  public record BrokerConfiguration(
+      Duration leaseTimeout,
+      BrokerClientConfiguration client,
+      BrokerMigrationConfiguration migration) {
     @ConstructorBinding
-    public BrokerLeaseConfiguration(
+    public BrokerConfiguration(
         @DefaultValue("30s") final Duration leaseTimeout,
-        @DefaultValue final BrokerClientConfiguration client) {
+        @DefaultValue final BrokerClientConfiguration client,
+        @DefaultValue final BrokerMigrationConfiguration migration) {
       this.leaseTimeout = leaseTimeout;
       this.client = client == null ? BrokerClientConfiguration.defaults() : client;
+      this.migration = migration == null ? BrokerMigrationConfiguration.defaults() : migration;
     }
 
-    public BrokerLeaseConfiguration(final Duration leaseTimeout) {
-      this(leaseTimeout, BrokerClientConfiguration.defaults());
+    public BrokerConfiguration(final Duration leaseTimeout) {
+      this(
+          leaseTimeout,
+          BrokerClientConfiguration.defaults(),
+          BrokerMigrationConfiguration.defaults());
     }
 
-    static BrokerLeaseConfiguration defaults() {
-      return new BrokerLeaseConfiguration(DEFAULT_BROKER_LEASE_TIMEOUT);
+    static BrokerConfiguration defaults() {
+      return new BrokerConfiguration(DEFAULT_BROKER_LEASE_TIMEOUT);
+    }
+  }
+
+  public record BrokerMigrationConfiguration(
+      @DefaultValue("1") int maxConcurrentPartitions,
+      @DefaultValue("1") int maxIncomingLearnersPerBroker,
+      @DefaultValue("1") int maxAffectedPerBroker) {
+    public BrokerMigrationPolicy policy() {
+      return new BrokerMigrationPolicy(
+          maxConcurrentPartitions, maxIncomingLearnersPerBroker, maxAffectedPerBroker);
+    }
+
+    static BrokerMigrationConfiguration defaults() {
+      final var policy = BrokerMigrationPolicy.DEFAULT;
+      return new BrokerMigrationConfiguration(
+          policy.maxConcurrentPartitions(),
+          policy.maxIncomingLearnersPerBroker(),
+          policy.maxAffectedPerBroker());
     }
   }
 

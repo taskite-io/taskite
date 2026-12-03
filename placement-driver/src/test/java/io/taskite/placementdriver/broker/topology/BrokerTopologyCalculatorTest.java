@@ -19,7 +19,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
 import io.taskite.placementdriver.api.PlacementDriverResponseMapper;
-import io.taskite.placementdriver.broker.cluster.BrokerMigrationBudget;
+import io.taskite.placementdriver.broker.cluster.BrokerMigrationAdmission;
 import io.taskite.placementdriver.broker.cluster.BrokerPartitionChangeStatus;
 import io.taskite.placementdriver.broker.cluster.BrokerTopologyOperationRequests;
 import io.taskite.placementdriver.broker.cluster.ChangePlan;
@@ -149,7 +149,8 @@ final class BrokerTopologyCalculatorTest {
       new PartitionChangeAdmittedApplier(state)
           .applyState(
               2,
-              BrokerPartitionChangeRecordMapper.fromPlan(BrokerMigrationBudget.admit(queued, 1)));
+              BrokerPartitionChangeRecordMapper.fromPlan(
+                  BrokerMigrationAdmission.admit(queued, 1)));
       assertPendingJoin(state);
     }
     try (var storage = new PartitionStorage(directory)) {

@@ -16,6 +16,7 @@ package io.taskite.placementdriver.processing;
 import io.taskite.placementdriver.PlacementDriverConfiguration;
 import io.taskite.placementdriver.RegistrationPolicy;
 import io.taskite.placementdriver.broker.cluster.BrokerClusterChangePlanningService;
+import io.taskite.placementdriver.broker.cluster.BrokerMigrationPolicy;
 import io.taskite.placementdriver.processing.broker.topology.BrokerMemberChangePlanner;
 import io.taskite.placementdriver.processing.member.MemberChangePlanner;
 import io.taskite.placementdriver.processing.placementdriver.PlacementDriverMemberChangePlanner;
@@ -27,15 +28,19 @@ public record PlacementDriverProcessorDependencies(
     BrokerClusterChangePlanningService clusterChangePlanningService,
     List<MemberChangePlanner> memberChangePlanners,
     RegistrationPolicy registrationPolicy,
+    BrokerMigrationPolicy migrationPolicy,
     PlacementDriverCommandWriter commandWriter) {
   private static final String MISSING_REGISTRATION_POLICY =
       "Expected to construct PD processor dependencies, but registrationPolicy is null";
   private static final String MISSING_COMMAND_WRITER =
       "Expected to construct PD processor dependencies, but commandWriter is null";
+  private static final String MISSING_MIGRATION_POLICY =
+      "Expected to construct PD processor dependencies, but migrationPolicy is null";
 
   public PlacementDriverProcessorDependencies {
     memberChangePlanners = List.copyOf(memberChangePlanners);
     Objects.requireNonNull(registrationPolicy, MISSING_REGISTRATION_POLICY);
+    Objects.requireNonNull(migrationPolicy, MISSING_MIGRATION_POLICY);
     Objects.requireNonNull(commandWriter, MISSING_COMMAND_WRITER);
   }
 
@@ -49,6 +54,11 @@ public record PlacementDriverProcessorDependencies(
 
   public static PlacementDriverProcessorDependencies create(
       final RegistrationPolicy registrationPolicy) {
+    return create(registrationPolicy, BrokerMigrationPolicy.DEFAULT);
+  }
+
+  public static PlacementDriverProcessorDependencies create(
+      final RegistrationPolicy registrationPolicy, final BrokerMigrationPolicy migrationPolicy) {
     final BrokerClusterChangePlanningService planningService =
         new BrokerClusterChangePlanningService();
     return new PlacementDriverProcessorDependencies(
@@ -57,6 +67,7 @@ public record PlacementDriverProcessorDependencies(
             new BrokerMemberChangePlanner(planningService),
             new PlacementDriverMemberChangePlanner()),
         registrationPolicy,
+        migrationPolicy,
         new PlacementDriverCommandWriter());
   }
 }

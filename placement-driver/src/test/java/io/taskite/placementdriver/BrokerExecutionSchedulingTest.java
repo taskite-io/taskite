@@ -20,6 +20,7 @@ import static org.mockito.Mockito.*;
 
 import io.taskite.placementdriver.broker.cluster.BrokerClusterChangeDispatchResult;
 import io.taskite.placementdriver.broker.cluster.BrokerClusterChangeTransport;
+import io.taskite.placementdriver.broker.cluster.BrokerMigrationPolicy;
 import io.taskite.placementdriver.broker.cluster.BrokerPartitionChangeStatus;
 import io.taskite.placementdriver.broker.cluster.BrokerTopologyOperationRequests;
 import io.taskite.placementdriver.broker.cluster.ChangePlan;
@@ -76,6 +77,29 @@ import org.junit.jupiter.params.provider.ValueSource;
 
 class BrokerExecutionSchedulingTest {
   @TempDir Path directory;
+
+  @ParameterizedTest
+  @ValueSource(ints = {1, 2})
+  void queuedExecutionUsesConfiguredMigrationBudget(final int limit) throws Exception {
+    try (final var f = new Fixture(directory, new BrokerMigrationPolicy(limit, limit, limit))) {
+      f.seed();
+      final var running =
+          new ChangePlan(
+              new ChangePlan.Definition(
+                  new ChangePlan.Identity("demo", "running", 2),
+                  new ChangePlan.Versions(1, 2),
+                  List.of(TopologyOperation.join(2, "d"))),
+              new ChangePlan.Progress(0, BrokerPartitionChangeStatus.PENDING),
+              new ChangePlan.Deadline(1, Long.MAX_VALUE));
+      f.state.getBrokerTopologyChangeState().putChangePlan(running);
+      f.state.getBrokerTopologyChangeState().markPending(running);
+      final var queued =
+          f.plan(TopologyOperation.join(1, "d")).withStatus(BrokerPartitionChangeStatus.QUEUED);
+      f.put(queued);
+      f.tick(1000);
+      assertEquals(limit == 2 ? List.of("ADMIT:NONE:QUEUED:0") : List.of(), f.business);
+    }
+  }
 
   @ParameterizedTest
   @ValueSource(
@@ -457,6 +481,10 @@ class BrokerExecutionSchedulingTest {
     long position;
 
     Fixture(final Path path) {
+      this(path, BrokerMigrationPolicy.DEFAULT);
+    }
+
+    Fixture(final Path path, final BrokerMigrationPolicy migrationPolicy) {
       storage = new PartitionStorage(path);
       store = new StateStoreProcessingStore(storage);
       state = new MutableProcessingState(store);
@@ -488,7 +516,7 @@ class BrokerExecutionSchedulingTest {
               null,
               Duration.ofSeconds(15),
               Duration.ofSeconds(15));
-      b = new PartitionExecuteProcessor(context, executor);
+      b = new PartitionExecuteProcessor(context, executor, migrationPolicy);
       bScheduler = new TopologyMembershipChangeChecker(state, leader::get, clock::get);
       scheduler.processor =
           event -> {

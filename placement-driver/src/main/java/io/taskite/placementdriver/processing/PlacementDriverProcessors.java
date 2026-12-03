@@ -348,7 +348,8 @@ public final class PlacementDriverProcessors {
               pdTransports,
               brokerObservationTimeout,
               Duration.ofSeconds(15));
-      final var partitionProcessor = new PartitionExecuteProcessor(context, execution);
+      final var partitionProcessor =
+          new PartitionExecuteProcessor(context, execution, dependencies.migrationPolicy());
       final var memberProcessor = new MemberExecuteProcessor(context, execution);
       processors
           .withLifecycleListener(execution)

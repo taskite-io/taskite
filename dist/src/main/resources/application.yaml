@@ -92,6 +92,13 @@ taskite:
         request-timeout: ${TASKITE_PD_BROKER_CLIENT_REQUEST_TIMEOUT:5s}
         # Maximum retries for refreshable routing/transport failures.
         max-retries: ${TASKITE_PD_BROKER_CLIENT_MAX_RETRIES:2}
+      migration:
+        # Maximum admitted online migration partitions per Broker cluster.
+        max-concurrent-partitions: ${TASKITE_PD_BROKER_MIGRATION_MAX_CONCURRENT_PARTITIONS:1}
+        # Maximum incoming learner reservations on a single Broker.
+        max-incoming-learners-per-broker: ${TASKITE_PD_BROKER_MIGRATION_MAX_INCOMING_LEARNERS_PER_BROKER:1}
+        # Maximum admitted online migrations affecting a single Broker.
+        max-affected-per-broker: ${TASKITE_PD_BROKER_MIGRATION_MAX_AFFECTED_PER_BROKER:1}
     worker:
       # PD-authoritative time without renewal before a Worker is marked OFFLINE.
       lease-timeout: ${TASKITE_PD_WORKER_LEASE_TIMEOUT:30s}

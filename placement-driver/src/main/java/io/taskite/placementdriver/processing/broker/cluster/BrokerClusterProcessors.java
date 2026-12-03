@@ -52,7 +52,7 @@ public final class BrokerClusterProcessors {
         .onCommand(
             ValueType.PARTITION_CHANGE,
             BrokerPartitionChangeIntent.ADMIT,
-            new PartitionAdmitProcessor(context))
+            new PartitionAdmitProcessor(context, dependencies.migrationPolicy()))
         .onCommand(
             ValueType.PARTITION_CHANGE,
             BrokerPartitionChangeIntent.UPDATE_STATUS,

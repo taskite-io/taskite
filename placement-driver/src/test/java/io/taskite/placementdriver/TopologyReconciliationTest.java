@@ -23,7 +23,7 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import io.taskite.placementdriver.broker.cluster.BrokerClusterChangePlanningService;
-import io.taskite.placementdriver.broker.cluster.BrokerMigrationBudget;
+import io.taskite.placementdriver.broker.cluster.BrokerMigrationAdmission;
 import io.taskite.placementdriver.broker.cluster.BrokerPartitionChangeStatus;
 import io.taskite.placementdriver.broker.cluster.BrokerPlanDependencies;
 import io.taskite.placementdriver.broker.cluster.BrokerTopologyOperationRequests;
@@ -478,7 +478,8 @@ final class TopologyReconciliationTest {
       new PartitionChangeAdmittedApplier(state)
           .applyState(
               22,
-              BrokerPartitionChangeRecordMapper.fromPlan(BrokerMigrationBudget.admit(queued, 1)));
+              BrokerPartitionChangeRecordMapper.fromPlan(
+                  BrokerMigrationAdmission.admit(queued, 1)));
       // Publish only the admitted JOIN; broker-3 is the first extra learner in this fixture.
       final var partition =
           new BrokerTopologyCalculator(state)

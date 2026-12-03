@@ -121,6 +121,10 @@ final class ConfigurationHierarchyTest {
             broker:
               client:
                 request-timeout: 8s
+              migration:
+                max-concurrent-partitions: 2
+                max-incoming-learners-per-broker: 2
+                max-affected-per-broker: 2
           gateway:
             placement-driver:
               request-timeout: 12s
@@ -142,6 +146,9 @@ final class ConfigurationHierarchyTest {
                 Map.entry("TASKITE_PD_NODE_ID", "env-pd"),
                 Map.entry("TASKITE_PD_BROKER_CLIENT_REQUEST_TIMEOUT", "16s"),
                 Map.entry("TASKITE_PD_BROKER_CLIENT_MAX_RETRIES", "4"),
+                Map.entry("TASKITE_PD_BROKER_MIGRATION_MAX_CONCURRENT_PARTITIONS", "4"),
+                Map.entry("TASKITE_PD_BROKER_MIGRATION_MAX_INCOMING_LEARNERS_PER_BROKER", "3"),
+                Map.entry("TASKITE_PD_BROKER_MIGRATION_MAX_AFFECTED_PER_BROKER", "5"),
                 Map.entry("TASKITE_GATEWAY_PLACEMENT_DRIVER_REQUEST_TIMEOUT", "18s"),
                 Map.entry("TASKITE_GATEWAY_BROKER_REQUEST_TIMEOUT", "20s"),
                 Map.entry("TASKITE_GATEWAY_THREADS_MANAGEMENT", "11"),
@@ -160,6 +167,7 @@ final class ConfigurationHierarchyTest {
             "--spring.config.additional-location=" + file.toUri(),
             "--spring.main.banner-mode=off",
             "--taskite.broker.cluster.cluster-id=cli",
+            "--taskite.pd.broker.migration.max-concurrent-partitions=6",
             "--taskite.gateway.broker.request-timeout=22s")) {
       final var broker = context.getBean(BrokerConfiguration.class).toBrokerConfig();
       final var pd = context.getBean(PlacementDriverConfiguration.class);
@@ -171,6 +179,9 @@ final class ConfigurationHierarchyTest {
       assertEquals(Path.of("data/meta-cluster/env-pd"), pd.storage().dataDir());
       assertEquals(Duration.ofSeconds(16), pd.broker().client().requestTimeout());
       assertEquals(4, pd.broker().client().maxRetries());
+      assertEquals(6, pd.broker().migration().maxConcurrentPartitions());
+      assertEquals(3, pd.broker().migration().maxIncomingLearnersPerBroker());
+      assertEquals(5, pd.broker().migration().maxAffectedPerBroker());
       assertEquals(Duration.ofSeconds(18), gateway.placementDriver().requestTimeout());
       assertEquals(Duration.ofSeconds(22), gateway.broker().requestTimeout());
       assertEquals(11, gateway.threads().management());

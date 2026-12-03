@@ -16,7 +16,7 @@ package io.taskite.placementdriver.metrics;
 import io.micrometer.core.instrument.MeterRegistry;
 import io.micrometer.core.instrument.MultiGauge;
 import io.micrometer.core.instrument.Tags;
-import io.taskite.placementdriver.broker.cluster.BrokerMigrationBudget;
+import io.taskite.placementdriver.broker.cluster.BrokerMigrationAdmission;
 import io.taskite.placementdriver.broker.cluster.BrokerPartitionChangeStatus;
 import io.taskite.placementdriver.broker.topology.BrokerTopologyCalculator;
 import io.taskite.placementdriver.state.immutable.ProcessingState;
@@ -70,13 +70,14 @@ final class BrokerPlanMetrics implements AutoCloseable {
       rows.get("executing.partitions")
           .add(
               MultiGauge.Row.of(
-                  clusterTags, pending.stream().filter(BrokerMigrationBudget::admitted).count()));
+                  clusterTags,
+                  pending.stream().filter(BrokerMigrationAdmission::admitted).count()));
       final Map<String, Integer> incoming = new LinkedHashMap<>();
       pending.stream()
-          .filter(BrokerMigrationBudget::admitted)
+          .filter(BrokerMigrationAdmission::admitted)
           .forEach(
               plan ->
-                  BrokerMigrationBudget.incomingLearners(plan)
+                  BrokerMigrationAdmission.incomingLearners(plan)
                       .forEach(broker -> incoming.merge(broker, 1, Integer::sum)));
       state
           .getBrokerRegistrationState()

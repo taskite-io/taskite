@@ -40,7 +40,7 @@ import java.util.Map;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
-final class BrokerMigrationBudgetTest {
+final class BrokerMigrationAdmissionTest {
   @Test
   void bootstrapPartitionsAdmitTogetherAfterPersistenceAndDoNotConsumeMigrationBudget(
       @TempDir Path directory) {
@@ -68,29 +68,29 @@ final class BrokerMigrationBudgetTest {
               .orElseThrow()
               .purpose());
       assertTrue(
-          BrokerMigrationBudget.canAdmit(
+          BrokerMigrationAdmission.canAdmit(
               state,
               bootstrap(2, BrokerPartitionChangeStatus.QUEUED),
-              BrokerMigrationBudget.DEFAULT));
+              BrokerMigrationPolicy.DEFAULT));
       // A distinct online partition still uses the ordinary budget.
       assertTrue(
-          BrokerMigrationBudget.canAdmit(
+          BrokerMigrationAdmission.canAdmit(
               state,
               plan(3, "b2", BrokerPartitionChangeStatus.QUEUED),
-              BrokerMigrationBudget.DEFAULT));
+              BrokerMigrationPolicy.DEFAULT));
       final var migration = plan(3, "b2", BrokerPartitionChangeStatus.PENDING);
       state.getBrokerTopologyChangeState().putChangePlan(migration);
       state.getBrokerTopologyChangeState().markPending(migration);
       assertFalse(
-          BrokerMigrationBudget.canAdmit(
+          BrokerMigrationAdmission.canAdmit(
               state,
               plan(4, "b3", BrokerPartitionChangeStatus.QUEUED),
-              BrokerMigrationBudget.DEFAULT));
+              BrokerMigrationPolicy.DEFAULT));
       assertTrue(
-          BrokerMigrationBudget.canAdmit(
+          BrokerMigrationAdmission.canAdmit(
               state,
               bootstrap(2, BrokerPartitionChangeStatus.QUEUED),
-              BrokerMigrationBudget.DEFAULT));
+              BrokerMigrationPolicy.DEFAULT));
     }
   }
 
@@ -100,10 +100,10 @@ final class BrokerMigrationBudgetTest {
       final var state = state(storage);
       initialize(state);
       assertFalse(
-          BrokerMigrationBudget.canAdmit(
+          BrokerMigrationAdmission.canAdmit(
               state,
               bootstrap(2, BrokerPartitionChangeStatus.QUEUED),
-              BrokerMigrationBudget.DEFAULT));
+              BrokerMigrationPolicy.DEFAULT));
     }
   }
 
@@ -154,8 +154,8 @@ final class BrokerMigrationBudgetTest {
       final var state = state(storage);
       final var queued =
           state.getBrokerTopologyChangeState().changePlan("demo", "change-1").orElseThrow();
-      assertTrue(BrokerMigrationBudget.canAdmit(state, queued, BrokerMigrationBudget.DEFAULT));
-      final var admitted = BrokerMigrationBudget.admit(queued, 1000);
+      assertTrue(BrokerMigrationAdmission.canAdmit(state, queued, BrokerMigrationPolicy.DEFAULT));
+      final var admitted = BrokerMigrationAdmission.admit(queued, 1000);
       new PartitionChangeAdmittedApplier(state)
           .applyState(2, BrokerPartitionChangeRecordMapper.fromPlan(admitted));
       final var persisted =
@@ -167,15 +167,15 @@ final class BrokerMigrationBudgetTest {
           .applyState(
               3,
               BrokerPartitionChangeRecordMapper.fromPlan(
-                  BrokerMigrationBudget.admit(queued, 2000)));
+                  BrokerMigrationAdmission.admit(queued, 2000)));
       assertEquals(
           persisted,
           state.getBrokerTopologyChangeState().changePlan("demo", "change-1").orElseThrow());
       assertFalse(
-          BrokerMigrationBudget.canAdmit(
+          BrokerMigrationAdmission.canAdmit(
               state,
               plan(2, "b3", BrokerPartitionChangeStatus.QUEUED),
-              BrokerMigrationBudget.DEFAULT));
+              BrokerMigrationPolicy.DEFAULT));
     }
   }
 
@@ -188,20 +188,20 @@ final class BrokerMigrationBudgetTest {
       state.getBrokerTopologyChangeState().putChangePlan(running);
       state.getBrokerTopologyChangeState().markPending(running);
       assertFalse(
-          BrokerMigrationBudget.canAdmit(
+          BrokerMigrationAdmission.canAdmit(
               state,
               plan(2, "b2", BrokerPartitionChangeStatus.QUEUED),
-              new BrokerMigrationBudget.Policy(3, 1, 3)));
+              new BrokerMigrationPolicy(3, 1, 3)));
       assertTrue(
-          BrokerMigrationBudget.canAdmit(
+          BrokerMigrationAdmission.canAdmit(
               state,
               plan(2, "b3", BrokerPartitionChangeStatus.QUEUED),
-              new BrokerMigrationBudget.Policy(3, 1, 3)));
+              new BrokerMigrationPolicy(3, 1, 3)));
       assertFalse(
-          BrokerMigrationBudget.canAdmit(
+          BrokerMigrationAdmission.canAdmit(
               state,
               plan(2, "b2", BrokerPartitionChangeStatus.QUEUED),
-              new BrokerMigrationBudget.Policy(3, 3, 1)));
+              new BrokerMigrationPolicy(3, 3, 1)));
     }
   }
 
@@ -210,8 +210,8 @@ final class BrokerMigrationBudgetTest {
     final var queued = plan(1, "b2", BrokerPartitionChangeStatus.QUEUED);
     assertEquals(
         Long.MAX_VALUE,
-        BrokerMigrationBudget.admit(queued, Long.MAX_VALUE - 50).deadlineEpochMillis());
-    assertThrows(IllegalArgumentException.class, () -> new BrokerMigrationBudget.Policy(0, 1, 1));
+        BrokerMigrationAdmission.admit(queued, Long.MAX_VALUE - 50).deadlineEpochMillis());
+    assertThrows(IllegalArgumentException.class, () -> new BrokerMigrationPolicy(0, 1, 1));
   }
 
   @Test
@@ -234,16 +234,17 @@ final class BrokerMigrationBudgetTest {
                   List.of(TopologyOperation.resetPeers(2, "b1", 7))),
               new ChangePlan.Progress(0, BrokerPartitionChangeStatus.QUEUED),
               new ChangePlan.Deadline(10, 110));
-      assertTrue(BrokerMigrationBudget.canAdmit(state, recovery, BrokerMigrationBudget.DEFAULT));
+      assertTrue(BrokerMigrationAdmission.canAdmit(state, recovery, BrokerMigrationPolicy.DEFAULT));
       assertFalse(
-          BrokerMigrationBudget.canAdmit(
+          BrokerMigrationAdmission.canAdmit(
               state,
               plan(2, "b1", BrokerPartitionChangeStatus.QUEUED),
-              BrokerMigrationBudget.DEFAULT));
+              BrokerMigrationPolicy.DEFAULT));
       final var owner = plan(2, "b2", BrokerPartitionChangeStatus.PENDING);
       state.getBrokerTopologyChangeState().putChangePlan(owner);
       state.getBrokerTopologyChangeState().markPending(owner);
-      assertFalse(BrokerMigrationBudget.canAdmit(state, recovery, BrokerMigrationBudget.DEFAULT));
+      assertFalse(
+          BrokerMigrationAdmission.canAdmit(state, recovery, BrokerMigrationPolicy.DEFAULT));
     }
   }
 
@@ -284,17 +285,19 @@ final class BrokerMigrationBudgetTest {
           .getBrokerRegistrationState()
           .renewBroker("demo", "b1", Instant.ofEpochMilli(1000), reports);
       final var candidate = plan(1, "b2", BrokerPartitionChangeStatus.QUEUED);
-      assertTrue(BrokerMigrationBudget.canAdmit(state, candidate, BrokerMigrationBudget.DEFAULT));
+      assertTrue(
+          BrokerMigrationAdmission.canAdmit(state, candidate, BrokerMigrationPolicy.DEFAULT));
       reports.removeLast();
       state
           .getBrokerRegistrationState()
           .renewBroker("demo", "b1", Instant.ofEpochMilli(1000), reports);
-      assertFalse(BrokerMigrationBudget.canAdmit(state, candidate, BrokerMigrationBudget.DEFAULT));
+      assertFalse(
+          BrokerMigrationAdmission.canAdmit(state, candidate, BrokerMigrationPolicy.DEFAULT));
       assertTrue(
-          BrokerMigrationBudget.canAdmit(
+          BrokerMigrationAdmission.canAdmit(
               state,
               plan(10, "b2", BrokerPartitionChangeStatus.QUEUED),
-              BrokerMigrationBudget.DEFAULT));
+              BrokerMigrationPolicy.DEFAULT));
     }
   }
 

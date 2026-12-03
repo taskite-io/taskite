@@ -13,7 +13,8 @@
  */
 package io.taskite.placementdriver.processing.broker.cluster;
 
-import io.taskite.placementdriver.broker.cluster.BrokerMigrationBudget;
+import io.taskite.placementdriver.broker.cluster.BrokerMigrationAdmission;
+import io.taskite.placementdriver.broker.cluster.BrokerMigrationPolicy;
 import io.taskite.placementdriver.broker.cluster.BrokerPartitionChangeStatus;
 import io.taskite.placementdriver.common.mapper.BrokerPartitionChangeRecordMapper;
 import io.taskite.placementdriver.state.immutable.ProcessingState;
@@ -34,11 +35,18 @@ public final class PartitionAdmitProcessor implements TypedRecordProcessor<Parti
       "MIGRATION_BUDGET_EXHAUSTED: Expected to admit topology change '%s' in cluster '%s' for partition '%d', but concurrent migrations have exhausted the migration budget";
   private final TypedRecordProcessorContext context;
   private final ProcessingState state;
+  private final BrokerMigrationPolicy migrationPolicy;
 
   public PartitionAdmitProcessor(final TypedRecordProcessorContext context) {
+    this(context, BrokerMigrationPolicy.DEFAULT);
+  }
+
+  public PartitionAdmitProcessor(
+      final TypedRecordProcessorContext context, final BrokerMigrationPolicy migrationPolicy) {
     this.context = context;
     writers = context.getWriters();
     state = context.getProcessingState(ProcessingState.class);
+    this.migrationPolicy = migrationPolicy;
   }
 
   @Override
@@ -65,7 +73,7 @@ public final class PartitionAdmitProcessor implements TypedRecordProcessor<Parti
                   value.getExecutionGeneration()));
       return;
     }
-    if (!BrokerMigrationBudget.canAdmit(state, plan, BrokerMigrationBudget.DEFAULT)) {
+    if (!BrokerMigrationAdmission.canAdmit(state, plan, migrationPolicy)) {
       writers
           .rejection()
           .appendRejection(
@@ -79,6 +87,6 @@ public final class PartitionAdmitProcessor implements TypedRecordProcessor<Parti
             record.getKey(),
             BrokerPartitionChangeIntent.ADMITTED,
             BrokerPartitionChangeRecordMapper.fromPlan(
-                BrokerMigrationBudget.admit(plan, context.getProcessingTime())));
+                BrokerMigrationAdmission.admit(plan, context.getProcessingTime())));
   }
 }

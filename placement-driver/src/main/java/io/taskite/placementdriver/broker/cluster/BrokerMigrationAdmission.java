@@ -23,32 +23,23 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
 
-/** Derives reservations entirely from committed pending owners, including stopped executions. */
-public final class BrokerMigrationBudget {
-  public static final Policy DEFAULT = new Policy(1, 1, 1);
-
-  private BrokerMigrationBudget() {}
-
-  public record Policy(
-      int maxConcurrentPartitions, int maxIncomingLearnersPerBroker, int maxAffectedPerBroker) {
-    public Policy {
-      if (maxConcurrentPartitions <= 0
-          || maxIncomingLearnersPerBroker <= 0
-          || maxAffectedPerBroker <= 0) {
-        throw new IllegalArgumentException("migration budgets must be positive");
-      }
-    }
-  }
+/**
+ * Evaluates migration admission against committed pending owners and applies admission to plans.
+ *
+ * <p>Reservations include stopped executions. Limits are defined by {@link BrokerMigrationPolicy}.
+ */
+public final class BrokerMigrationAdmission {
+  private BrokerMigrationAdmission() {}
 
   public static boolean admitted(final ChangePlan plan) {
     return !plan.isTerminal() && plan.status() != BrokerPartitionChangeStatus.QUEUED;
   }
 
   public static boolean canAdmit(
-      final ProcessingState state, final ChangePlan candidate, final Policy policy) {
+      final ProcessingState state, final ChangePlan candidate, final BrokerMigrationPolicy policy) {
     final List<ChangePlan> running =
         state.getBrokerTopologyChangeState().pendingChangePlans(candidate.clusterId()).stream()
-            .filter(BrokerMigrationBudget::admitted)
+            .filter(BrokerMigrationAdmission::admitted)
             .filter(plan -> !plan.changeId().equals(candidate.changeId()))
             .toList();
     if (running.stream().anyMatch(plan -> plan.partitionId() == candidate.partitionId())) {
