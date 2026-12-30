@@ -68,8 +68,13 @@ export const DashboardPage: React.FC = () => {
     <div className="space-y-6">
       <RequestState state={state} />
       {/* 页头 */}
-      <PageHeader title="集群总览" icon={<Activity size={22} />}
-        subtitle="控制平面、Broker 集群与 Worker 的运行快照" />
+      <PageHeader title="运行总览" icon={<Activity size={22} />}
+        subtitle="控制平面、Broker 集群与 Worker 的最新运行快照。" actions={<Button onClick={state.refresh}>刷新</Button>}/>
+      <div className="wk-quick-paths" aria-label="排查路径">
+        <button onClick={()=>navigate('/workers?status=OFFLINE')}><Cpu size={19}/><span><strong>排查离线 Worker</strong><small>从注册快照到任务释放</small></span><ArrowRight size={15}/></button>
+        <button onClick={()=>navigate('/subscriptions/mirrors')}><GitBranch size={19}/><span><strong>确认 Mirror 订阅</strong><small>从单向关系到目标分区 ACK</small></span><ArrowRight size={15}/></button>
+        <button onClick={()=>navigate('/changes?tab=broker')}><Activity size={19}/><span><strong>定位变更阻塞</strong><small>从拓扑目标到当前执行步骤</small></span><ArrowRight size={15}/></button>
+      </div>
 
       {/* === 第一行：三个核心统计卡片 === */}
       <Row gutter={[16, 16]} className="dashboard-summary-row">

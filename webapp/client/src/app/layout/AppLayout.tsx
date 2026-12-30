@@ -14,19 +14,23 @@
 /**
  * 应用布局组件
  * 左侧导航 + 顶部面包屑与主题切换 + 内容区
- * 品牌：Taskite Console – 分布式任务控制台
+ * 品牌：Taskite Console – 分布式分布式任务控制台
  */
 
 import React, { useState, useEffect } from 'react';
 import { Layout, Menu, Tooltip, Tag } from 'antd';
 import { useLocation, useNavigate } from 'react-router-dom';
 import {
-  LayoutDashboard,
-  Server,
+  LayoutGrid,
+  ArrowUpRight,
+  BookOpen,
+  Network,
   Boxes,
   Cpu,
-  HardDrive,
+  FileCode2,
+  Layers3,
   ListChecks,
+  RotateCcw,
   ChevronLeft,
   ChevronRight,
   Moon,
@@ -40,28 +44,25 @@ import {useBootstrap} from '@/shared/ui/ConsoleBootstrap';
 
 const { Header, Sider, Content } = Layout;
 
-interface MenuItem {
-  key: string;
-  icon: React.ReactNode;
-  label: string;
-  children?: { key: string; label: string }[];
-}
-
-const menuItems: MenuItem[] = [
-  { key: '/', icon: <LayoutDashboard size={18} />, label: '总览' },
-  { key: '/pd', icon: <Server size={18} />, label: 'PD 管理' },
-  { key: '/clusters', icon: <Boxes size={18} />, label: 'Broker 集群' },
-  { key: '/workers', icon: <Cpu size={18} />, label: 'Worker' },
-  {
-    key: '/subscriptions',
-    icon: <HardDrive size={18} />,
-    label: '资源管理',
-    children: [
-      { key: '/subscriptions/mirrors', label: 'Mirror 列表' },
-      { key: '/subscriptions/distributions', label: '任务订阅' },
-    ],
-  },
-  { key: '/changes', icon: <ListChecks size={18} />, label: '变更追踪' },
+const menuGroups = [
+  { key: 'workspace', label: '工作空间', items: [
+    { key: '/', icon: <LayoutGrid size={18} />, label: '运行总览' },
+  ] },
+  { key: 'infrastructure', label: '基础设施', items: [
+    { key: '/pd', icon: <Network size={18} />, label: 'PD 管理' },
+    { key: '/clusters', icon: <Boxes size={18} />, label: 'Broker 集群' },
+  ] },
+  { key: 'execution', label: '业务执行', items: [
+    { key: '/workers', icon: <Cpu size={18} />, label: 'Worker 注册' },
+    { key: '/workers/yields', icon: <RotateCcw size={18} />, label: '任务释放' },
+  ] },
+  { key: 'resources', label: '资源管理', items: [
+    { key: '/subscriptions/distributions', icon: <FileCode2 size={18} />, label: '任务订阅' },
+    { key: '/subscriptions/mirrors', icon: <Layers3 size={18} />, label: 'Mirror 关系' },
+  ] },
+  { key: 'operations', label: '运维管理', items: [
+    { key: '/changes', icon: <ListChecks size={18} />, label: '变更追踪' },
+  ] },
 ];
 
 const ENV_INFO = {
@@ -72,45 +73,20 @@ export const AppLayout: React.FC<{ children: React.ReactNode }> = ({ children })
   const location = useLocation();
   const navigate = useNavigate();
   const [collapsed, setCollapsed] = useState(false);
-  const [expandedKeys, setExpandedKeys] = useState<string[]>([]);
   const { dark: darkMode, toggle: toggleTheme } = useConsoleTheme();
   const bootstrap = useBootstrap();
   const grafana = import.meta.env.VITE_TASKITE_CONSOLE_GRAFANA_URL;
 
-  const selectedKeys = [location.pathname.startsWith('/clusters') ? '/clusters'
-    : location.pathname.startsWith('/changes') ? '/changes'
-    : location.pathname.startsWith('/workers') ? '/workers'
-    : location.pathname.startsWith('/subscriptions/mirrors') ? '/subscriptions/mirrors'
-    : location.pathname.startsWith('/subscriptions/distributions') ? '/subscriptions/distributions'
-    : location.pathname];
-  const openKeys = menuItems
-    .filter((item) => item.children?.some((c) => location.pathname.startsWith(c.key)))
-    .map((item) => item.key);
+  const selected = menuGroups.flatMap(group => group.items).reduce<(typeof menuGroups)[number]['items'][number] | undefined>(
+    (match, item) => {
+      const matches = location.pathname === item.key || (item.key !== '/' && location.pathname.startsWith(`${item.key}/`));
+      return matches && (!match || item.key.length > match.key.length) ? item : match;
+    }, undefined);
   useEffect(() => {
-    if (openKeys.length) setExpandedKeys(openKeys);
+    window.scrollTo(0, 0);
   }, [location.pathname]);
 
-  const getBreadcrumbs = () => {
-    const parts: string[] = [];
-    for (const item of menuItems) {
-      if (item.key === location.pathname || (item.key !== '/' && !item.children && location.pathname.startsWith(`${item.key}/`))) {
-        parts.push(item.label);
-        if (item.key !== location.pathname) parts.push('详情');
-        break;
-      }
-      if (item.children) {
-        const child = item.children.find((c) => location.pathname.startsWith(c.key));
-        if (child) {
-          parts.push(item.label, child.label);
-          if (child.key !== location.pathname) parts.push('详情');
-          break;
-        }
-      }
-    }
-    return parts;
-  };
-
-  const breadcrumbs = getBreadcrumbs();
+  const breadcrumbs = selected ? [selected.label, ...(selected.key !== location.pathname ? ['详情'] : [])] : [];
 
   return (
     <Layout className="min-h-screen">
@@ -119,8 +95,10 @@ export const AppLayout: React.FC<{ children: React.ReactNode }> = ({ children })
         trigger={null}
         collapsible
         collapsed={collapsed}
-        width={200}
+        width={232}
         collapsedWidth={64}
+        breakpoint="md"
+        onBreakpoint={setCollapsed}
         className="console-sidebar z-50 border-r border-[hsl(var(--border))]"
         style={{ background: 'hsl(var(--card))' }}
       >
@@ -132,7 +110,7 @@ export const AppLayout: React.FC<{ children: React.ReactNode }> = ({ children })
           )}
         >
           <div className="flex items-center justify-center flex-shrink-0">
-            <TaskiteIcon size={28} />
+            <TaskiteIcon size={collapsed ? 28 : 28} />
           </div>
           {!collapsed && (
             <div className="ml-3 overflow-hidden">
@@ -147,35 +125,47 @@ export const AppLayout: React.FC<{ children: React.ReactNode }> = ({ children })
         </div>
 
         {/* 导航菜单 */}
-        <Menu
-          mode="inline"
-          selectedKeys={selectedKeys}
-          openKeys={expandedKeys}
-          onOpenChange={setExpandedKeys}
-          onClick={({ key }) => {
-            navigate(String(key));
-          }}
-          items={menuItems.map((item) => ({
-            key: item.key,
-            icon: item.icon,
-            label: item.label,
-            children: item.children,
-          }))}
-          className="border-r-0 pt-1"
-          style={{ background: 'transparent' }}
-        />
-
-        {/* 弹性空间：将折叠按钮推到底部 */}
-        <div className="flex-1" />
+        <nav className="console-navigation" aria-label="主导航">
+          {!collapsed && <div className="console-deployment" title={bootstrap.deploymentId}>
+            <span className="console-deployment-icon"><Network size={16} /></span>
+            <div><strong>集群控制台</strong><small><i aria-hidden="true" />{bootstrap.nodeId} · PD 接入节点</small></div>
+          </div>}
+          <Menu
+            mode="inline"
+            inlineIndent={14}
+            selectedKeys={selected ? [selected.key] : []}
+            onClick={({ key }) => navigate(key)}
+            items={menuGroups.map(group => ({
+              key: group.key,
+              type: 'group',
+              label: collapsed ? undefined : group.label,
+              children: group.items.map(item => ({
+                ...item,
+                'aria-current': selected?.key === item.key ? 'page' : undefined,
+              })),
+              className: 'console-menu-group',
+            }))}
+          />
+        </nav>
 
         {/* 底部折叠按钮 */}
         <div className="p-3 border-t border-[hsl(var(--border))]">
+          {!collapsed && <>
+            <a className="console-sidebar-docs" href="https://github.com/taskite-io/taskite" target="_blank" rel="noreferrer">
+              <strong><BookOpen size={15} />让每一个任务可靠执行</strong>
+              <span>开发者指南<ArrowUpRight size={13} /></span>
+            </a>
+            <div className="console-sidebar-build" title={`部署 ${bootstrap.deploymentId} · 节点 ${bootstrap.nodeId}`}>
+              <span aria-hidden="true" />{bootstrap.buildVersion}
+            </div>
+          </>}
           <button
             onClick={() => setCollapsed(!collapsed)}
             aria-label={collapsed ? '展开导航' : '收起导航'}
             className="w-full flex items-center justify-center p-2 rounded-lg hover:bg-[hsl(var(--muted))] transition-colors text-[hsl(var(--muted-foreground))]"
           >
             {collapsed ? <ChevronRight size={16} /> : <ChevronLeft size={16} />}
+            {!collapsed && <span className="ml-2">收起导航</span>}
           </button>
         </div>
       </Sider>
@@ -223,9 +213,9 @@ export const AppLayout: React.FC<{ children: React.ReactNode }> = ({ children })
 
           {/* 主题切换 */}
           <div className="flex items-center flex-shrink-0">
-            <Tooltip title={`创建 ${bootstrap.deploymentId} · 节点 ${bootstrap.nodeId}`}>
+            {collapsed && <Tooltip title={`部署 ${bootstrap.deploymentId} · 节点 ${bootstrap.nodeId}`}>
               <Tag>{bootstrap.buildVersion}</Tag>
-            </Tooltip>
+            </Tooltip>}
             <a href="/console/licenses.txt" className="mr-3" target="_blank" rel="noreferrer">许可</a>
             {typeof grafana === 'string' && /^https?:\/\//.test(grafana) && <a className="mr-3" href={grafana} target="_blank" rel="noreferrer">Grafana</a>}
             <Tooltip title={darkMode ? '切换亮色主题' : '切换暗色主题'}>

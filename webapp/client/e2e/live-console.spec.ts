@@ -44,7 +44,7 @@ test('isolated PD supports migrated UI cluster and Mirror lifecycle', async ({pa
       await expect(page.getByRole('heading', {name: clusterId, exact: true})).toBeVisible();
     }
     await page.goto('/console/#/');
-    await expect(page.getByRole('heading', {name: '集群总览'})).toBeVisible();
+    await expect(page.getByRole('heading', {name: '运行总览'})).toBeVisible();
     await page.screenshot({path: 'target/live-console-overview.png', fullPage: true, animations: 'disabled'});
     await page.goto('/console/#/subscriptions/mirrors');
     await page.getByRole('button', {name: '创建 Mirror', exact: true}).first().click();
@@ -85,9 +85,9 @@ test('isolated PD supports migrated UI cluster and Mirror lifecycle', async ({pa
     await page.goto('/console/#/workers');
     await expect(page.getByText('暂无 Worker 注册记录')).toBeVisible();
     await expect(page.locator('.filter-toolbar')).toHaveCount(0);
-    await page.getByRole('button', {name: '按租户筛选', exact: true}).click();
-    await page.getByRole('textbox', {name: '按租户筛选'}).fill('console-smoke-tenant');
-    await page.getByRole('button', {name: '筛选', exact: true}).click();
+    await page.getByRole('button', {name: '按集群 / 租户筛选', exact: true}).click();
+    await page.getByRole('textbox', {name: '所属租户'}).fill('console-smoke-tenant');
+    await page.getByRole('button', {name: '应用筛选', exact: true}).click();
     await expect(page).toHaveURL(/tenant=console-smoke-tenant$/);
     await expect(page.getByText('暂无符合筛选条件的 Worker，可在表头重置筛选')).toBeVisible();
     expect(errors).toEqual([]);

@@ -26,7 +26,7 @@ import {
 import { useParams, useNavigate, useSearchParams } from 'react-router-dom';
 import {
   ArrowLeft, Boxes, ShieldAlert, Activity, ListChecks, Columns,
-  CheckCircle2, AlertCircle, Settings, PlusCircle, MinusCircle,
+  Settings, PlusCircle, MinusCircle,
 } from 'lucide-react';
 import { StatusTag } from '@/shared/ui/StatusTag';
 import {RaftRoleTag} from '@/shared/ui/RaftRoleTag';
@@ -35,15 +35,16 @@ import {NetworkEndpoint} from '@/shared/ui/NetworkEndpoint';
 import { ConfirmModal } from '@/shared/ui/ConfirmModal';
 import {ConfigurationChangeSummary, type ConfigurationChange} from '@/shared/ui/ConfigurationChangeSummary';
 import { PageHeader, DrawerTitle, DetailSection, MetricStrip } from '@/shared/ui/DetailPrimitives';
-import { formatInt64, formatDateTime, formatDateTimeRelative, formatEndpoint } from '@/shared/lib/format';
+import { formatInt64, formatDateTimeRelative, formatEndpoint } from '@/shared/lib/format';
 import {apiClient, activeChange, isNoBrokerRegistration, clusterPath, ApiError} from '@/shared/api/client';
 import {usePolling} from '@/shared/hooks/usePolling';
 import {RequestState, MutationError} from '@/shared/ui/RequestState';
 import { PartitionOwnershipMatrix } from './PartitionOwnershipMatrix';
+import { BrokerDetailDrawer } from './BrokerDetailDrawer';
 import {validateConfiguration, type ConfigurationDraft} from './configurationValidation';
 import type {
   ClusterConfiguration, BrokerTopology, BrokerChangeDetail, BrokerInfo,
-  PartitionPlacement, QuorumRecoveryRequest, QuorumRecoveryResponse, BrokerPartitionReport, RebalanceResponse, ClusterPatchRequest,
+  PartitionPlacement, QuorumRecoveryRequest, QuorumRecoveryResponse, RebalanceResponse, ClusterPatchRequest,
 } from '@/shared/api/types';
 
 function cn(...classes: (string | false | null | undefined)[]): string {
@@ -107,7 +108,13 @@ export const ClusterDetailPage: React.FC = () => {
   const [params, setParams] = useSearchParams();
   const requestedTab = params.get('tab');
   const activeTab = requestedTab === 'brokers' || requestedTab === 'partitions' ? requestedTab : 'overview';
-  const setActiveTab = (tab: string) => setParams({tab});
+  const setActiveTab = (tab: string) => setParams(previous => {
+    const next = new URLSearchParams(previous);
+    next.set('tab', tab);
+    return next;
+  });
+  const returnTo = params.get('returnTo');
+  const clusterListPath = returnTo?.startsWith('/clusters?') ? returnTo : '/clusters';
   const [recoveryConfirmation, setRecoveryConfirmation] = useState('');
   useEffect(() => {
     setSelectedBroker(null);
@@ -235,7 +242,7 @@ export const ClusterDetailPage: React.FC = () => {
       {/* 页头 */}
       <PageHeader title={decodedClusterId} icon={<Boxes size={22} />}
         subtitle={`Broker 集群 · ${topology?.version ?? '等待拓扑'}`}
-        onBack={() => navigate('/clusters')}
+        onBack={() => navigate(clusterListPath)}
         badges={<Tag color="blue">Broker 集群</Tag>}
         actions={<Tooltip title={noBrokerRegistered ? '等待 Broker 注册后可修改配置' : detailData.activeChange ? '请等待当前变更完成' : undefined}>
           <span><Button type="primary" icon={<Settings size={14} />} disabled={noBrokerRegistered || !!detailData.activeChange}
@@ -509,7 +516,8 @@ export const ClusterDetailPage: React.FC = () => {
       />
 
       <Drawer
-        rootClassName="console-drawer broker-config-editor"
+        rootClassName="console-drawer console-form-drawer broker-config-editor"
+        aria-label="修改 Broker 配置"
         width="min(480px, 100vw)"
         open={editorOpen}
         title={<DrawerTitle title="修改配置" eyebrow="BROKER CONFIGURATION" icon={<Settings size={20} />} />}
@@ -529,8 +537,8 @@ export const ClusterDetailPage: React.FC = () => {
           </div>
           <p>选择添加 / 移除成员后自动推导目标数量；填写目标数量时需与成员选择一致。分区数只能增加。</p>
         </aside>
-        <Alert message="提交后可在变更详情中查看执行进度" type="info" showIcon className="mb-6" />
-        <Form layout="vertical" disabled={!!detailData.activeChange || noBrokerRegistered}>
+        <Alert message="提交后可在变更详情中查看执行进度" type="info" showIcon />
+        <Form className="drawer-form-card" layout="vertical" disabled={!!detailData.activeChange || noBrokerRegistered}>
           <Row gutter={12}>
             <Col span={12}>
               <Form.Item label="目标 Broker 数量">
@@ -598,105 +606,7 @@ export const ClusterDetailPage: React.FC = () => {
         </Form>
       </Drawer>
 
-      {/* Broker Drawer */}
-      <Drawer
-        rootClassName="console-drawer"
-        open={!!selectedBroker}
-        onClose={() => setSelectedBroker(null)}
-        title={<DrawerTitle title={selectedBroker?.brokerId} eyebrow="BROKER / 节点详情" icon={<Boxes size={22} />} />}
-        width="min(720px, 100vw)"
-        footer={`所属集群 · ${decodedClusterId}`}
-      >
-        {selectedBroker && (
-          <div className="space-y-4">
-            <div className="object-summary">
-              <NetworkEndpoint value={formatEndpoint(selectedBroker.host, selectedBroker.port)} />
-              <StatusTag status={selectedBroker.status} />
-            </div>
-            <MetricStrip items={[
-              { label: '承载分区', value: selectedBroker.partitions.length, tone: 'brand' },
-              { label: 'Leader 分区', value: selectedBroker.partitions.filter((p) => p.role === MemberRole.LEADER).length, tone: 'warning' },
-              { label: '服务就绪', value: selectedBroker.partitions.filter((p) => p.election?.serviceReady).length, tone: 'success' },
-            ]} />
-            <DetailSection title="节点信息" description="连接端点、版本与注册时间">
-            <Descriptions size="small" column={{ xs: 1, sm: 2 }} layout="vertical">
-              <Descriptions.Item label="Broker ID">
-                <CopyableId id={selectedBroker.brokerId} maxLength={30} />
-              </Descriptions.Item>
-              <Descriptions.Item label="Version">
-                <Tag className="rounded-full text-xs">{selectedBroker.version}</Tag>
-              </Descriptions.Item>
-              <Descriptions.Item label="Host">{selectedBroker.host}</Descriptions.Item>
-              <Descriptions.Item label="Port">{selectedBroker.port}</Descriptions.Item>
-              <Descriptions.Item label="Raft Port">{selectedBroker.raftPort}</Descriptions.Item>
-              <Descriptions.Item label="Registered">
-                {formatDateTime(selectedBroker.registeredAt)}
-              </Descriptions.Item>
-              <Descriptions.Item label="Last Renewal">
-                {formatDateTimeRelative(selectedBroker.lastRenewal)}
-              </Descriptions.Item>
-              <Descriptions.Item label="Renewal Timeout">
-                {selectedBroker.renewalTimeoutMillis}ms
-              </Descriptions.Item>
-            </Descriptions>
-            </DetailSection>
-
-            <DetailSection title={`分区报告 · ${selectedBroker.partitions.length}`} description="角色、复制延迟与服务就绪状态">
-            <Table
-              dataSource={selectedBroker.partitions}
-              rowKey="partitionId"
-              size="small"
-              pagination={false}
-              scroll={{ x: 600 }}
-              columns={[
-                { title: 'Partition', dataIndex: 'partitionId', key: 'partitionId', width: 70 },
-                {
-                  title: 'Role',
-                  dataIndex: 'role',
-                  key: 'role',
-                  width: 80,
-                  render: (v: MemberRole) => (
-                    <RaftRoleTag role={v} />
-                  ),
-                },
-                {
-                  title: 'Lag',
-                  dataIndex: 'lag',
-                  key: 'lag',
-                  width: 60,
-                  render: (v: string) => (
-                    <span className={BigInt(v) > 0n ? 'text-[hsl(var(--warning))]' : 'text-[hsl(var(--success))]'}>
-                      {v}
-                    </span>
-                  ),
-                },
-                {
-                  title: 'Ready',
-                  dataIndex: 'readyForPromotion',
-                  key: 'readyForPromotion',
-                  width: 60,
-                  render: (v: boolean) =>
-                    v ? <CheckCircle2 size={14} className="text-[hsl(var(--success))]" /> : <AlertCircle size={14} className="text-[hsl(var(--muted-foreground))]" />,
-                },
-                { title: 'Priority', dataIndex: 'priority', key: 'priority', width: 60 },
-                { title: 'State', dataIndex: 'lifecycleState', key: 'lifecycleState', width: 80 },
-                {
-                  title: 'Service Ready',
-                  key: 'serviceReady',
-                  width: 80,
-                  render: (_, r: BrokerPartitionReport) =>
-                    r.election?.serviceReady ? (
-                      <Tag color="success" className="rounded-full text-xs">就绪</Tag>
-                    ) : (
-                      <Tag className="rounded-full text-xs">未就绪</Tag>
-                    ),
-                },
-              ]}
-            />
-            </DetailSection>
-          </div>
-        )}
-      </Drawer>
+      <BrokerDetailDrawer broker={selectedBroker} clusterId={decodedClusterId} onClose={() => setSelectedBroker(null)} />
 
       {/* Quorum Recovery Modal */}
       <Modal

@@ -17,10 +17,9 @@
  */
 
 import React, {useCallback, useState} from 'react';
-import {Card, Table, Input, Button, Empty, Tabs, Tag} from 'antd';
-import type {ColumnType} from 'antd/es/table';
+import {Card, Table, Button, Empty, Tabs, Tag} from 'antd';
 import {useNavigate, useSearchParams} from 'react-router-dom';
-import {ListChecks, Filter, Clock, Trash2} from 'lucide-react';
+import {ListChecks, Clock, Trash2} from 'lucide-react';
 import { StatusTag } from '@/shared/ui/StatusTag';
 import { CopyableId } from '@/shared/ui/CopyableId';
 import { PageHeader } from '@/shared/ui/DetailPrimitives';
@@ -32,6 +31,8 @@ import {useBootstrap} from '@/shared/ui/ConsoleBootstrap';
 import {readKnownChanges, rememberChange, clearHistory, type KnownChangeRecord} from '@/shared/api/history';
 import type { PDChangeDetail, BrokerChangeDetail, ClusterListResponse, JobSubscriptionListResponse, DistributionDetail } from '@/shared/api/types';
 import {DistributionStatus} from '@/shared/api/enums';
+import {columnFilterTitles} from '@/shared/ui/ColumnFilters';
+import {ContextBanner, SnapshotNote} from '@/shared/ui/InteractionPrimitives';
 import {PDChangeDetails} from './PDChangeDetails';
 
 type ChangeTab = 'pd' | 'broker' | 'subscription';
@@ -145,38 +146,15 @@ export const ChangeListPage: React.FC = () => {
   const history = knownChanges.filter(record => record.scope === recordScope &&
     (!clusterId || record.clusterId === clusterId) && (!changeId || record.changeId === changeId));
   const changePath = (record: Pick<KnownChangeRecord, 'scope' | 'clusterId' | 'changeId'>) =>
-    record.scope === 'subscription' ? `/changes/subscriptions/${encodeURIComponent(record.changeId)}`
+    (record.scope === 'subscription' ? `/changes/subscriptions/${encodeURIComponent(record.changeId)}`
       : record.scope === 'pd' ? `/changes/pd/${encodeURIComponent(record.changeId)}`
-        : `/changes/clusters/${encodeURIComponent(record.clusterId!)}/${encodeURIComponent(record.changeId)}`;
+        : `/changes/clusters/${encodeURIComponent(record.clusterId!)}/${encodeURIComponent(record.changeId)}`) + `?${new URLSearchParams({returnTo: `/changes?${params}`})}`;
   const openPlan = (record: ChangePlan) => {
     rememberChange(deploymentId, {scope: record.scope, clusterId: record.clusterId, changeId: record.changeId});
     setKnownChanges(readKnownChanges(deploymentId));
     navigate(changePath(record));
   };
-  const columnFilter = (key: 'changeId' | 'clusterId', label: string): Pick<ColumnType<ChangePlan>,
-    'filteredValue' | 'filterIcon' | 'filterDropdown'> => ({
-    filteredValue: params.get(key) ? [params.get(key)!] : null,
-    filterIcon: active => <Filter size={13} aria-label={`按${label}筛选`}
-      style={{color: active ? 'hsl(var(--primary))' : undefined}} />,
-    filterDropdown: ({selectedKeys, setSelectedKeys, confirm}) => {
-      const apply = (value: string) => {
-        const next = new URLSearchParams(params);
-        if (value.trim()) next.set(key, value.trim()); else next.delete(key);
-        setParams(next);
-        confirm();
-      };
-      return <div className="worker-column-filter" role="group" aria-label={`${label}筛选`}>
-        <Input autoFocus aria-label={`按${label}筛选`} placeholder={`输入${label}精确查询`}
-          value={String(selectedKeys[0] ?? '')}
-          onChange={event => setSelectedKeys(event.target.value ? [event.target.value] : [])}
-          onPressEnter={() => apply(String(selectedKeys[0] ?? ''))} />
-        <div className="worker-column-filter-actions">
-          <Button size="small" aria-label="重置" onClick={() => {setSelectedKeys([]); apply('');}}>重置</Button>
-          <Button size="small" type="primary" aria-label="筛选" onClick={() => apply(String(selectedKeys[0] ?? ''))}>筛选</Button>
-        </div>
-      </div>;
-    },
-  });
+  const filterTitle = columnFilterTitles(params, setParams);
   const planSummary = ({detail}: ChangePlan) => {
     if ('sourceEpoch' in detail) return <div className="space-y-1">
       <div>配置版本 {detail.sourceEpoch} → {detail.targetEpoch} · 目标成员 {detail.targetCount}</div>
@@ -206,11 +184,11 @@ export const ChangeListPage: React.FC = () => {
   const hasFilters = !!changeId || !!clusterId;
 
   return (
-    <div className="resource-list-page space-y-6">
+    <div className="change-list-page space-y-6">
       <PageHeader title="变更追踪" icon={<ListChecks size={22} />}
         subtitle="按类别查看变更计划、执行进度与访问记录"
         actions={<Button aria-label="刷新" onClick={state.refresh}>刷新</Button>} />
-      <Tabs activeKey={activeTab} items={tabs} onChange={key => {
+      <Tabs className="detail-tabs" activeKey={activeTab} items={tabs} onChange={key => {
         const next = new URLSearchParams(params);
         next.set('tab', key);
         next.delete('changeId');
@@ -218,6 +196,8 @@ export const ChangeListPage: React.FC = () => {
         setParams(next);
       }} />
       <RequestState state={{...state, loading: false}} />
+      <ContextBanner dismissKey="change-plan" title="变更计划"
+        description="默认查看当前变更；可在表头输入完整 ID 查询历史计划。" />
       <Card className="shadow-sm" title={changeId ? '查询结果' : '当前变更'}
         extra={hasFilters && <Button size="small" onClick={() => {
           const next = new URLSearchParams(params);
@@ -226,18 +206,17 @@ export const ChangeListPage: React.FC = () => {
           setParams(next);
         }}>清除筛选</Button>}>
         <Table<ChangePlan> key={JSON.stringify([activeTab, changeId, clusterId])}
-          className="resource-list-table" size="small" pagination={false}
+          className="change-list-table" size="small" pagination={false}
           loading={state.loading} dataSource={plans} rowKey={planKey} scroll={{x: 920}}
           expandable={{expandedRowRender: record => <PlanContents detail={record.detail} />,
             columnTitle: '计划', columnWidth: 54}}
           locale={{emptyText: <Empty description={hasFilters ? '暂无符合条件的变更计划' : '暂无当前变更'}
             image={Empty.PRESENTED_IMAGE_SIMPLE} />}}
           columns={[
-            {title: activeTab === 'subscription' ? '分发 Key' : '变更 ID', dataIndex: 'changeId', width: 220,
-              ...columnFilter('changeId', activeTab === 'subscription' ? '分发 Key' : '变更 ID'),
+            {title: filterTitle(activeTab === 'subscription' ? '分发 Key' : '变更 ID', [{key: 'changeId', label: activeTab === 'subscription' ? '分发 Key' : '变更 ID', placeholder: '输入完整 ID 精确查询'}]), dataIndex: 'changeId', width: 220,
               render: (id: string, record) => <CopyableId id={id} maxLength={24} to={changePath(record)} />},
-            ...(activeTab !== 'pd' ? [{title: activeTab === 'subscription' ? '源集群' : '所属集群',
-              dataIndex: 'clusterId', width: 130, ...columnFilter('clusterId', '集群 ID')}] : []),
+            ...(activeTab !== 'pd' ? [{title: filterTitle(activeTab === 'subscription' ? '源集群' : '所属集群', [{key: 'clusterId', label: '集群 ID', placeholder: '输入集群 ID 精确查询'}]),
+              dataIndex: 'clusterId', width: 130}] : []),
             ...(activeTab === 'subscription' ? [{title: '变更类型', key: 'type', width: 100,
               render: (_: unknown, record: ChangePlan) => <Tag className="resource-pill">
                 {'valueType' in record.detail && record.detail.valueType === 'JOB_SUBSCRIPTION_DELETION' ? '删除' : '创建'}
@@ -249,6 +228,8 @@ export const ChangeListPage: React.FC = () => {
               <Button type="link" size="small" onClick={() => openPlan(record)}>查看详情</Button>},
           ]} />
       </Card>
+
+      <SnapshotNote updated={state.lastUpdated}>原始计划与执行进度分别保留。</SnapshotNote>
 
       {/* 访问记录 */}
       {history.length > 0 && (

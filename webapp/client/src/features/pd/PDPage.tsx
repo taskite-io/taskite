@@ -286,8 +286,9 @@ export const PDPage: React.FC = () => {
       </div>
 
       <Drawer
-        className="console-drawer pd-member-editor"
-        width={480}
+        rootClassName="console-drawer console-form-drawer pd-member-editor"
+        aria-label="修改 PD 配置"
+        width="min(480px, 100vw)"
         open={editorOpen}
         title={<DrawerTitle title="修改配置" eyebrow="PD CONFIGURATION" icon={<Settings size={20} />} />}
         onClose={() => setEditorOpen(false)}
@@ -297,8 +298,8 @@ export const PDPage: React.FC = () => {
             onClick={() => { setEditorOpen(false); setConfirmOpen(true); }}>预览变更</Button>
         </div>}
       >
-          <Alert message="提交后可在变更详情中查看执行进度" type="info" showIcon className="mb-6" />
-            <Form layout="vertical">
+          <Alert message="提交后可在变更详情中查看执行进度" type="info" showIcon />
+            <Form className="drawer-form-card" layout="vertical">
               <Form.Item
                 label={<span className="configuration-field-label configuration-field-add"><PlusCircle size={15} />添加成员</span>}
                 extra={learnerIds.length ? '选择 Learner 成员，提交后提升为 Voter' : '请先启动新节点，等待其加入 Learner 列表'}

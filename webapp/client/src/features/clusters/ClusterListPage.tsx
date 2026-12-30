@@ -18,12 +18,14 @@
 
 import React, { useState, useCallback } from 'react';
 import {ChangeAcceptanceOutcome} from '@/shared/api/enums';
-import { Card, Table, Button, Input, InputNumber, Form, Modal, Empty, Space, Tag, Badge } from 'antd';
-import { useNavigate } from 'react-router-dom';
-import { Plus, ArrowRight, RefreshCw, Boxes, Trash2 } from 'lucide-react';
+import { Card, Table, Button, Input, InputNumber, Form, Modal, Empty, Tag, Tooltip } from 'antd';
+import { useNavigate, useSearchParams } from 'react-router-dom';
+import { Plus, Boxes, Trash2 } from 'lucide-react';
 import { CopyableId } from '@/shared/ui/CopyableId';
 import { ConfirmModal } from '@/shared/ui/ConfirmModal';
 import { PageHeader, MetricStrip } from '@/shared/ui/DetailPrimitives';
+import { SnapshotNote } from '@/shared/ui/InteractionPrimitives';
+import { columnFilterTitles } from '@/shared/ui/ColumnFilters';
 import {apiClient, clusterPath, ApiError} from '@/shared/api/client';
 import {usePolling} from '@/shared/hooks/usePolling';
 import {RequestState, MutationError} from '@/shared/ui/RequestState';
@@ -31,6 +33,17 @@ import type { ClusterListResponse, ClusterSummary, CreateClusterRequest, CreateC
 
 export const ClusterListPage: React.FC = () => {
   const navigate = useNavigate();
+  const [params, setParams] = useSearchParams();
+  const query = params.get('q')?.trim().toLowerCase() || '';
+  const requestedStatus = params.get('status');
+  const status = requestedStatus === 'online' || requestedStatus === 'offline' ? requestedStatus : 'all';
+  const filterTitle = columnFilterTitles(params, setParams);
+  const detailsPath = (clusterId: string, tab?: string) => {
+    const next = new URLSearchParams();
+    if (params.size) next.set('returnTo', `/clusters?${params}`);
+    if (tab) next.set('tab', tab);
+    return `/clusters/${encodeURIComponent(clusterId)}${next.size ? `?${next}` : ''}`;
+  };
   const [createOpen, setCreateOpen] = useState(false);
   const [rebalanceTarget, setRebalanceTarget] = useState<ClusterSummary | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<ClusterSummary | null>(null);
@@ -49,7 +62,7 @@ export const ClusterListPage: React.FC = () => {
       const result = await apiClient.post<CreateClusterResponse>('/broker/clusters', values);
       setCreateOpen(false);
       form.resetFields();
-      navigate(`/clusters/${encodeURIComponent(result.clusterId)}`);
+      navigate(detailsPath(result.clusterId));
     } catch (error) { setCreateError(error); }
     finally { setSubmitting(false); }
   };
@@ -77,6 +90,17 @@ export const ClusterListPage: React.FC = () => {
   const totalRegistered = clusterList.clusters.reduce((s, c) => s + c.registeredBrokerCount, 0);
   const totalOnline = clusterList.clusters.reduce((s, c) => s + c.onlineBrokerCount, 0);
   const totalPartitions = clusterList.clusters.reduce((s, c) => s + c.partitionSize, 0);
+  const runningCount = clusterList.clusters.filter(c => c.onlineBrokerCount > 0).length;
+  const filteredClusters = clusterList.clusters.filter(c =>
+    c.clusterId.toLowerCase().includes(query)
+    && (status === 'all' || (status === 'online' ? c.onlineBrokerCount > 0 : c.onlineBrokerCount === 0))
+  );
+  const requestedPageSize = Number(params.get('pageSize'));
+  const pageSize = [20, 50, 100].includes(requestedPageSize) ? requestedPageSize : 20;
+  const currentPage = Math.min(
+    Math.max(1, parseInt(params.get('page') || '1', 10) || 1),
+    Math.max(1, Math.ceil(filteredClusters.length / pageSize)),
+  );
 
   return (
     <div className="space-y-6">
@@ -95,119 +119,133 @@ export const ClusterListPage: React.FC = () => {
       ]} />
 
       {/* 集群表格 */}
-      <Card className="shadow-sm">
-        {clusterList.clusters.length > 0 ? (
-          <Table
-            className="cluster-list-table"
-            dataSource={clusterList.clusters}
+      <Card className="wk-cluster-card" styles={{body: {padding: 0}}}>
+        <Table
+            className="cluster-list-table wk-cluster-table"
+            dataSource={filteredClusters}
             rowKey="clusterId"
             size="small"
             tableLayout="fixed"
-            scroll={{x: 1100}}
+            scroll={{x: 970}}
             onRow={(record) => ({
-              onClick: () => navigate(`/clusters/${encodeURIComponent(record.clusterId)}`),
+              onClick: event => {
+                if ((event.target as HTMLElement).closest('a, button, .wk-cluster-actions')) return;
+                navigate(detailsPath(record.clusterId));
+              },
               className: 'cursor-pointer',
             })}
+            pagination={{
+              current: currentPage, pageSize, showSizeChanger: true, pageSizeOptions: [20, 50, 100],
+              showTotal: total => `共 ${total} 条记录`,
+              onChange: (page, size) => {
+                const next = new URLSearchParams(params);
+                next.set('page', String(size === pageSize ? page : 1));
+                next.set('pageSize', String(size));
+                setParams(next);
+              },
+            }}
+            locale={{emptyText: <Empty image={Empty.PRESENTED_IMAGE_SIMPLE}
+              description={clusterList.clusters.length ? '没有匹配的集群，可在表头重置筛选' : '暂无集群'}>
+              {!clusterList.clusters.length && <Button size="small" type="primary" onClick={() => {setCreateError(null); setCreateOpen(true);}}>创建集群</Button>}
+            </Empty>}}
             columns={[
               {
-                title: '集群 ID',
+                title: filterTitle('集群 / ID', [{key: 'q', label: '集群 ID', placeholder: '输入集群 ID 关键词'}]),
                 dataIndex: 'clusterId',
                 key: 'clusterId',
-                width: '18%',
+                width: 180,
                 align: 'left',
-                render: (v: string) => <CopyableId id={v} maxLength={24} />,
+                render: (value: string, record: ClusterSummary) => <div className="wk-cluster-identity" title={value}>
+                  <span className={`wk-cluster-icon${record.onlineBrokerCount ? '' : ' is-muted'}`}><Boxes size={20}/></span>
+                  <CopyableId id={value} maxLength={20} to={detailsPath(value)}/>
+                </div>,
+              },
+              {
+                title: filterTitle('运行状态', [{key: 'status', label: '运行状态', type: 'single',
+                  allLabel: '全部集群', total: clusterList.clusters.length, options: [
+                    {value: 'online', label: '运行中', count: runningCount},
+                    {value: 'offline', label: '未运行', count: clusterList.clusters.length - runningCount},
+                  ]}]), key: 'status', width: 108,
+                render: (_, record: ClusterSummary) => {
+                  const offline = record.onlineBrokerCount === 0;
+                  const degraded = !offline && record.onlineBrokerCount < record.registeredBrokerCount;
+                  const tone = offline ? 'offline' : degraded ? 'warning' : 'online';
+                  const label = offline ? (record.registeredBrokerCount ? '已离线' : '未注册') : degraded ? '需关注' : '运行中';
+                  return <span className={`wk-cluster-status ${tone}`}><i/>{label}</span>;
+                },
               },
               {
                 title: '目标 Broker',
                 dataIndex: 'clusterSize',
                 key: 'clusterSize',
-                width: '16%',
-                align: 'center',
-                render: (v: number) => <Tag className="cluster-count-tag" color="blue">{v}</Tag>,
+                width: 100,
+                render: (value: number) => <span className="wk-cluster-target-count">{value}</span>,
               },
               {
                 title: '在线 / 已注册',
                 key: 'brokers',
-                width: '20%',
-                align: 'center',
-                render: (_, r: ClusterSummary) => {
-                  const healthy = r.onlineBrokerCount === r.registeredBrokerCount;
-                  return (
-                    <Tag className="cluster-count-tag" color={healthy ? 'success' : 'warning'}>
-                      {r.onlineBrokerCount} / {r.registeredBrokerCount}
-                    </Tag>
-                  );
-                },
+                width: 150,
+                render: (_, record: ClusterSummary) => (
+                  <span className={`wk-cluster-broker-ratio${record.onlineBrokerCount > 0 ? ' has-online' : ''}`}>
+                    <b>{record.onlineBrokerCount}</b>{' '}<span>/ {record.registeredBrokerCount}</span>
+                  </span>
+                ),
               },
               {
                 title: '分区',
                 dataIndex: 'partitionSize',
                 key: 'partitionSize',
-                width: '12%',
-                align: 'center',
-                render: (v: number) => <Tag className="cluster-count-tag" color="cyan">{v}</Tag>,
+                width: 70,
+                render: (value: number, record: ClusterSummary) => <Button type="link" size="small" className="wk-cluster-partitions"
+                  aria-label={`查看 ${record.clusterId} 的分区`} onClick={event => {event.stopPropagation(); navigate(detailsPath(record.clusterId, 'partitions'));}}>{value}</Button>,
               },
               {
                 title: '副本因子',
                 dataIndex: 'replicationFactor',
                 key: 'replicationFactor',
-                width: '14%',
-                align: 'center',
-                render: (v: number) => <Tag className="cluster-count-tag" color="purple">{v}</Tag>,
+                width: 85,
+                render: (value: number) => <Tag className="wk-cluster-replication" color="purple">RF {value}</Tag>,
               },
               {
                 title: '操作',
                 key: 'action',
-                width: '20%',
-                align: 'center',
+                width: 185,
+                align: 'right',
+                fixed: 'right',
                 render: (_, record: ClusterSummary) => (
-                  <Space size={8}>
+                  <div className="wk-cluster-actions">
+                    <Button type="link" size="small" aria-label={`查看 ${record.clusterId} 集群详情`}
+                      onClick={event => {event.stopPropagation(); navigate(detailsPath(record.clusterId));}}>详情</Button>
                     <Button
                       size="small"
-                      type="primary"
-                      ghost
-                      className="cluster-rebalance-button"
-                      icon={<RefreshCw size={12} />}
+                      type="link"
+                      aria-label={`分区均衡 ${record.clusterId} 集群`}
+                      title={record.registeredBrokerCount === 0 ? '尚无注册 Broker，无法执行分区均衡' : '重新平衡分区分布，执行前需确认'}
                       disabled={record.registeredBrokerCount === 0}
                       onClick={(e) => {
                         e.stopPropagation();
                         setRebalanceTarget(record);
                       }}
                     >
-                      Rebalance
+                      分区均衡
                     </Button>
-                    <Button
-                      size="small"
-                      danger
-                      icon={<Trash2 size={12} />}
-                      disabled={record.onlineBrokerCount > 0}
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        setDeleteTarget(record);
-                      }}
-                    >
-                      删除
-                    </Button>
-                  </Space>
+                    <Tooltip title={record.onlineBrokerCount > 0 ? '有在线 Broker，不能删除集群' : '删除集群'}>
+                      <span><Button type="text" size="small" danger aria-label={`删除 ${record.clusterId} 集群`}
+                        icon={<Trash2 size={14}/>}
+                        disabled={record.onlineBrokerCount > 0}
+                        onClick={event => {event.stopPropagation(); setDeleteTarget(record);}}/></span>
+                    </Tooltip>
+                  </div>
                 ),
               },
             ]}
           />
-        ) : (
-          <Empty
-            description="暂无集群"
-            image={Empty.PRESENTED_IMAGE_SIMPLE}
-          >
-            <Button size="small" type="primary" onClick={() => {setCreateError(null); setCreateOpen(true);}}>
-              创建集群
-            </Button>
-          </Empty>
-        )}
       </Card>
+      <SnapshotNote updated={state.lastUpdated}>配置由 Placement Driver 统一管理。运行中表示至少一个 Broker 在线，不代表所有节点均已就绪。</SnapshotNote>
 
       {/* Create Modal */}
       <Modal
-        className="console-modal"
+        className="console-modal wk-cluster-create-modal"
         width={560}
         open={createOpen}
         title={<div className="flex items-center gap-3"><span className="object-icon"><Boxes size={22} /></span><span>创建 Broker 集群</span></div>}
@@ -238,7 +276,7 @@ export const ClusterListPage: React.FC = () => {
             initialValue={3}
             rules={[{ required: true, type: 'number', min: 1, message: '正整数' }]}
           >
-            <InputNumber min={1} className="w-full" />
+            <InputNumber min={1} style={{width: '100%'}} />
           </Form.Item>
           <Form.Item
             name="partitionSize"
@@ -246,7 +284,7 @@ export const ClusterListPage: React.FC = () => {
             initialValue={5}
             rules={[{ required: true, type: 'number', min: 1, max: 511, message: '1-511' }]}
           >
-            <InputNumber min={1} max={511} className="w-full" />
+            <InputNumber min={1} max={511} style={{width: '100%'}} />
           </Form.Item>
           <Form.Item
             name="replicationFactor"
@@ -262,7 +300,7 @@ export const ClusterListPage: React.FC = () => {
               }),
             ]}
           >
-            <InputNumber min={1} className="w-full" />
+            <InputNumber min={1} style={{width: '100%'}} />
           </Form.Item>
         </Form>
       </Modal>
@@ -270,11 +308,11 @@ export const ClusterListPage: React.FC = () => {
       {/* Rebalance Confirm */}
       <ConfirmModal
         open={!!rebalanceTarget}
-        title="确认 Rebalance"
+        title="确认分区均衡"
         content={
-          <p>确认对集群 <strong>{rebalanceTarget?.clusterId}</strong> 执行 Rebalance？此操作将重新平衡分区分布。</p>
+          <p>确认对集群 <strong>{rebalanceTarget?.clusterId}</strong> 执行分区均衡（Rebalance）？此操作将重新平衡分区分布。</p>
         }
-        confirmLabel="确认执行"
+        confirmLabel="确认分区均衡"
         onConfirm={handleRebalance}
         onCancel={() => setRebalanceTarget(null)}
       />
@@ -300,7 +338,3 @@ export const ClusterListPage: React.FC = () => {
     </div>
   );
 };
-
-function cn(...classes: (string | false | null | undefined)[]): string {
-  return classes.filter(Boolean).join(' ');
-}

@@ -86,18 +86,20 @@ test.describe('Console subscription creation', () => {
     expect(writes).toEqual([]);
     await dialog.getByRole('button', {name: '确认删除', exact: true}).click();
     await expect(dialog).not.toBeVisible();
-    await expect(page).toHaveURL(new RegExp(`/changes/subscriptions/${deletionKey}$`));
+    await expect(page).toHaveURL(new RegExp(`/changes/subscriptions/${deletionKey}(?:\\?|$)`));
     await expect(page.getByRole('heading', {name: '删除任务订阅', exact: true})).toBeVisible();
     await expect(page.getByText('删除确认状态 · 2', {exact: true})).toBeVisible();
     await expect(page.locator('.distribution-target').first()).toContainText('0 / 2');
     await expect(page.locator('.distribution-target').last()).toContainText('0 / 1');
     await expect(page.getByRole('button', {name: '重新下发', exact: true})).toHaveCount(0);
+    await page.getByRole('tab', {name: '订阅信息与原文', exact: true}).click();
     await expect(page.getByText('charge', {exact: true})).toBeVisible();
     expect(new URL(writes[0]).searchParams.get('clusterId')).toBe('demo');
     expect(new URL(writes[0]).searchParams.get('tenantId')).toBe('a');
     expect(writes[0]).toContain(resource.distributionKey);
     await page.reload();
     await expect(page.getByText('删除确认状态 · 2', {exact: true})).toBeVisible();
+    await page.getByRole('tab', {name: '订阅信息与原文', exact: true}).click();
     await page.getByRole('link', {name: resource.distributionKey, exact: true}).click();
     await expect(page.getByRole('heading', {name: '任务订阅详情', exact: true})).toBeVisible();
     await expect(page.locator('.distribution-target').first()).toContainText('1 / 2');
@@ -122,15 +124,15 @@ test.describe('Console subscription creation', () => {
     await expect(page.getByText('访问记录 (1)', {exact: true})).toBeVisible();
     await page.locator('.ant-card').filter({has: page.getByText('访问记录 (1)', {exact: true})})
       .locator('.ant-table-row').click();
-    await expect(page).toHaveURL(new RegExp(`/changes/subscriptions/${deletionKey}$`));
+    await expect(page).toHaveURL(new RegExp(`/changes/subscriptions/${deletionKey}(?:\\?|$)`));
     await go(page, '/changes?tab=subscription');
     await page.getByLabel('按分发 Key筛选', {exact: true}).click();
-    await page.getByRole('textbox', {name: '按分发 Key筛选', exact: true}).fill(deletionKey);
-    await page.locator('.worker-column-filter').getByRole('button', {name: '筛选', exact: true}).click();
+    await page.getByRole('textbox', {name: '分发 Key', exact: true}).fill(deletionKey);
+    await page.locator('.wk-column-filter').getByRole('button', {name: '应用筛选', exact: true}).click();
     const result = page.locator('.ant-card').filter({has: page.getByText('查询结果', {exact: true})});
     await expect(result).toContainText(deletionKey);
     await result.getByRole('button', {name: '查看详情', exact: true}).click();
-    await expect(page).toHaveURL(new RegExp(`/changes/subscriptions/${deletionKey}$`));
+    await expect(page).toHaveURL(new RegExp(`/changes/subscriptions/${deletionKey}(?:\\?|$)`));
     expect(reads.some(url => url.includes('/broker/clusters/subscription/'))).toBe(false);
     await go(page, '/subscriptions/distributions');
     await expect(rows).toHaveCount(0);
@@ -223,8 +225,10 @@ test.describe('Console subscription creation', () => {
     const drawer = page.locator('.ant-drawer-body');
     await expect(drawer).toContainText('Asia/Shanghai');
     await expect(drawer).toContainText('无限循环');
-    await page.getByRole('button', {name: 'Close', exact: true}).click();
-    await page.getByRole('textbox', {name: '按定时任务名称筛选', exact: true}).fill('missing');
+    await page.getByRole('button', {name: '关闭定时任务详情', exact: true}).click();
+    await page.getByRole('button', {name: '按任务名称筛选', exact: true}).click();
+    await page.getByRole('dialog', {name: '任务名称筛选'}).getByRole('textbox').fill('missing');
+    await page.getByRole('button', {name: '应用筛选', exact: true}).click();
     await expect(page.locator('.ant-card-head-title')).toContainText('定时任务 · 0');
     await page.getByRole('tab', {name: '普通任务', exact: true}).click();
     await expect(page.getByRole('button', {name: '创建普通任务', exact: true})).toBeVisible();
@@ -536,7 +540,7 @@ test('Change tracking tabs separate plans and history and return to the matching
   await expect(current).not.toContainText('pd-change');
   await expect(history).toContainText('change-1');
   await current.getByRole('button', {name: '查看详情', exact: true}).click();
-  await expect(page).toHaveURL(/\/changes\/clusters\/demo\/change-1$/);
+  await expect(page).toHaveURL(/\/changes\/clusters\/demo\/change-1(?:\?|$)/);
   await page.getByRole('button', {name: '返回列表', exact: true}).click();
   await expect(page.getByRole('tab', {name: 'Broker 拓扑变更', exact: true})).toHaveAttribute('aria-selected', 'true');
   await expect(current).toContainText('change-1');
@@ -558,8 +562,8 @@ test('Change tracking tabs separate plans and history and return to the matching
 test('Change tracking ID header queries retained plans and resets filters on tab changes', async ({page}) => {
   await go(page, '/changes');
   await page.getByLabel('按变更 ID筛选', {exact: true}).click();
-  await page.getByRole('textbox', {name: '按变更 ID筛选', exact: true}).fill('pd-change');
-  await page.getByRole('textbox', {name: '按变更 ID筛选', exact: true}).press('Enter');
+  await page.getByRole('textbox', {name: '变更 ID', exact: true}).fill('pd-change');
+  await page.getByRole('textbox', {name: '变更 ID', exact: true}).press('Enter');
   const result = page.locator('.ant-card').filter({has: page.getByText('查询结果', {exact: true})});
   await expect(result).toContainText('pd-change');
   await expect(result).toContainText('已完成');
@@ -572,8 +576,8 @@ test('Change tracking ID header queries retained plans and resets filters on tab
   await page.getByRole('button', {name: '清除筛选', exact: true}).click();
   await expect(page.getByText('暂无当前变更', {exact: true})).toBeVisible();
   await page.getByLabel('按变更 ID筛选', {exact: true}).click();
-  await page.getByRole('textbox', {name: '按变更 ID筛选', exact: true}).fill('not-retained');
-  await page.locator('.worker-column-filter').getByRole('button', {name: '筛选', exact: true}).click();
+  await page.getByRole('textbox', {name: '变更 ID', exact: true}).fill('not-retained');
+  await page.locator('.wk-column-filter').getByRole('button', {name: '应用筛选', exact: true}).click();
   await expect(page.locator('.ant-alert')).toContainText('NOT_FOUND');
   await expect(result).not.toContainText('pd-change');
   await page.getByRole('tab', {name: '订阅创建/删除', exact: true}).click();
@@ -599,14 +603,14 @@ test('Change tracking Broker plans aggregate clusters and query IDs with cluster
   await expect(card).toContainText('op:1');
   await expect(card).toContainText('PARTITION_ADD_LEARNER');
   await page.getByLabel('按变更 ID筛选', {exact: true}).click();
-  await page.getByRole('textbox', {name: '按变更 ID筛选', exact: true}).fill('change-1');
-  await page.locator('.worker-column-filter').getByRole('button', {name: '筛选', exact: true}).click();
+  await page.getByRole('textbox', {name: '变更 ID', exact: true}).fill('change-1');
+  await page.locator('.wk-column-filter').getByRole('button', {name: '应用筛选', exact: true}).click();
   await expect(card.locator('.ant-table-row')).toHaveCount(1);
   await expect(card).toContainText('demo');
   await expect(page.locator('.ant-alert')).toHaveCount(0);
-  await page.getByLabel('按集群 ID筛选', {exact: true}).click();
-  await page.getByRole('textbox', {name: '按集群 ID筛选', exact: true}).fill('subscription');
-  await page.locator('.worker-column-filter').getByRole('button', {name: '筛选', exact: true}).click();
+  await page.getByLabel('按所属集群筛选', {exact: true}).click();
+  await page.getByRole('textbox', {name: '集群 ID', exact: true}).fill('subscription');
+  await page.locator('.wk-column-filter').getByRole('button', {name: '应用筛选', exact: true}).click();
   await expect(card).toContainText('暂无符合条件的变更计划');
   await page.getByRole('button', {name: '清除筛选', exact: true}).click();
   await expect(card.locator('.ant-table-row')).toHaveCount(2);
@@ -663,7 +667,7 @@ test('Job yield history preserves tokens and partition progress across navigatio
   await expect(drawer.getByText(worker.workerLeaseToken, {exact: true})).toBeVisible();
   await drawer.getByRole('link', {name: '查看释放记录', exact: true}).click();
   await expect(page.getByRole('heading', {name: '任务释放记录', exact: true})).toBeVisible();
-  await expect(page).toHaveURL(new RegExp(`workerLeaseToken=${worker.workerLeaseToken}$`));
+  await expect(page).toHaveURL(new RegExp(`workerLeaseToken=${worker.workerLeaseToken}(?:&|$)`));
   await expect(page.getByRole('link', {name: yieldId})).toBeVisible();
   await page.getByRole('link', {name: yieldId}).click();
   await expect(page.getByRole('heading', {name: '任务释放详情', exact: true})).toBeVisible();
@@ -674,12 +678,14 @@ test('Job yield history preserves tokens and partition progress across navigatio
   await expect(page.getByText('目标分区确认', {exact: true})).toBeVisible();
   await expect(page.getByText('FEATURE_DISABLED', {exact: true})).toBeVisible();
   await page.getByRole('button', {name: '返回'}).click();
-  await expect(page).toHaveURL(new RegExp(`workerLeaseToken=${worker.workerLeaseToken}$`));
-  await page.getByRole('button', {name: '按Token筛选', exact: true}).click();
-  const filter = page.getByRole('group', {name: 'Token筛选'});
-  await expect(filter.getByRole('textbox')).toHaveValue(worker.workerLeaseToken);
-  await filter.getByRole('button', {name: '重置', exact: true}).click();
-  await expect(page).toHaveURL(/#\/workers\/yields\?cluster=demo&tenant=a&workerId=same-worker$/);
+  await expect(page).toHaveURL(new RegExp(`workerLeaseToken=${worker.workerLeaseToken}(?:&|$)`));
+  await page.getByRole('button', {name: '按Worker / 会话筛选', exact: true}).click();
+  const filter = page.getByRole('dialog', {name: 'Worker / 会话筛选'});
+  await expect(filter.getByRole('textbox', {name: '租约 Token'})).toHaveValue(worker.workerLeaseToken);
+  await filter.getByRole('textbox', {name: '租约 Token'}).clear();
+  await filter.getByRole('button', {name: '应用筛选'}).click();
+  await expect(page).not.toHaveURL(/workerLeaseToken=/);
+  await expect(page).toHaveURL(/workerId=same-worker/);
 });
 
 for (const theme of ['light', 'dark']) {
@@ -761,57 +767,57 @@ for (const theme of ['light', 'dark']) {
     await expect(page.getByRole('link', {name: plan.yieldId})).toBeVisible();
     await expect(page.getByRole('textbox')).toHaveCount(0);
     await expect(page.locator('form')).toHaveCount(0);
-    for (const [label, key, value] of [
-      ['集群', 'cluster', plan.clusterId], ['租户', 'tenant', plan.tenantId],
-      ['Worker ID', 'workerId', plan.workerId], ['Token', 'workerLeaseToken', plan.workerLeaseToken],
+    for (const [title, label, key, value] of [
+      ['集群 / 租户', '所属集群', 'cluster', plan.clusterId], ['集群 / 租户', '所属租户', 'tenant', plan.tenantId],
+      ['Worker / 会话', 'Worker ID', 'workerId', plan.workerId], ['Worker / 会话', '租约 Token', 'workerLeaseToken', plan.workerLeaseToken],
     ]) {
-      await page.getByRole('button', {name: `按${label}筛选`, exact: true}).click();
-      const filter = page.getByRole('group', {name: `${label}筛选`});
-      await filter.getByRole('textbox').fill(` ${value} `);
-      await filter.getByRole('textbox').press('Enter');
+      await page.getByRole('button', {name: `按${title}筛选`, exact: true}).click();
+      const filter = page.getByRole('dialog', {name: `${title}筛选`});
+      await filter.getByRole('textbox', {name: label}).fill(` ${value} `);
+      await filter.getByRole('textbox', {name: label}).press('Enter');
       await expect(page).toHaveURL(new RegExp(`${key}=${value}`));
       await expect(page.getByRole('link', {name: plan.yieldId})).toBeVisible();
     }
     const applied = page.url();
-    await page.getByRole('button', {name: '按Token筛选', exact: true}).click();
-    const tokenFilter = page.getByRole('group', {name: 'Token筛选'});
-    await expect(tokenFilter.getByRole('textbox')).toHaveValue(worker.workerLeaseToken);
-    await tokenFilter.getByRole('textbox').fill('1.5');
-    await tokenFilter.getByRole('button', {name: '筛选', exact: true}).click();
+    await page.getByRole('button', {name: '按Worker / 会话筛选', exact: true}).click();
+    const tokenFilter = page.getByRole('dialog', {name: 'Worker / 会话筛选'});
+    await expect(tokenFilter.getByRole('textbox', {name: '租约 Token'})).toHaveValue(worker.workerLeaseToken);
+    await tokenFilter.getByRole('textbox', {name: '租约 Token'}).fill('1.5');
+    await expect(tokenFilter.getByRole('button', {name: '应用筛选'})).toBeDisabled();
     await expect(tokenFilter.getByRole('alert')).toHaveText('请输入正整数 Token');
     await expect(page).toHaveURL(applied);
-    await tokenFilter.getByRole('textbox').fill('9007199254741100');
-    await tokenFilter.getByRole('button', {name: '筛选', exact: true}).click();
-    await expect(page.getByText('暂无匹配的任务释放记录', {exact: true})).toBeVisible();
-    await page.getByRole('button', {name: '按Token筛选', exact: true}).click();
-    await tokenFilter.getByRole('button', {name: '重置', exact: true}).click();
+    await tokenFilter.getByRole('textbox', {name: '租约 Token'}).fill('9007199254741100');
+    await tokenFilter.getByRole('button', {name: '应用筛选', exact: true}).click();
+    await expect(page.getByText('暂无匹配的任务释放记录，可在表头重置筛选', {exact: true})).toBeVisible();
+    await page.getByRole('button', {name: '按Worker / 会话筛选', exact: true}).click();
+    await tokenFilter.getByRole('textbox', {name: '租约 Token'}).clear();
+    await tokenFilter.getByRole('button', {name: '应用筛选'}).click();
     await expect(page).toHaveURL(/#\/workers\/yields\?cluster=demo&tenant=a&workerId=same-worker$/);
     await expect(page.getByRole('link', {name: plan.yieldId})).toBeVisible();
     await page.reload();
-    await page.getByRole('button', {name: '按集群筛选', exact: true}).click();
-    await expect(page.getByRole('group', {name: '集群筛选'}).getByRole('textbox')).toHaveValue('demo');
-    await page.getByRole('group', {name: '集群筛选'}).getByRole('button', {name: '筛选', exact: true}).click();
-    await page.getByRole('button', {name: '按状态筛选', exact: true}).click();
-    const statusFilter = page.locator('.ant-table-filter-dropdown').filter({has: page.getByRole('menu')});
-    await expect(statusFilter.getByRole('menu')).toBeVisible();
-    await statusFilter.getByRole('menuitem', {name: '已完成', exact: true}).click();
-    await statusFilter.getByRole('button', {name: /^筛\s*选$/}).click();
+    await page.getByRole('button', {name: '按集群 / 租户筛选', exact: true}).click();
+    await expect(page.getByRole('dialog', {name: '集群 / 租户筛选'}).getByRole('textbox', {name: '所属集群'})).toHaveValue('demo');
+    await page.getByRole('dialog', {name: '集群 / 租户筛选'}).getByRole('button', {name: '应用筛选', exact: true}).click();
+    await page.getByRole('button', {name: '按释放状态筛选', exact: true}).click();
+    const statusFilter = page.getByRole('dialog', {name: '释放状态筛选'});
+    await expect(statusFilter).toBeVisible();
+    await statusFilter.getByRole('checkbox', {name: '已完成', exact: true}).check();
+    await statusFilter.getByRole('button', {name: '应用筛选'}).click();
     await expect(page).toHaveURL(/workerId=same-worker&status=COMPLETED$/);
     await expect(page.getByRole('link', {name: plan.yieldId})).toHaveCount(0);
     await expect(page.getByRole('link', {name: completed.yieldId})).toBeVisible();
     await page.reload();
     await expect(page.getByRole('link', {name: plan.yieldId})).toHaveCount(0);
     await expect(page.getByRole('link', {name: completed.yieldId})).toBeVisible();
-    await page.getByRole('button', {name: '按状态筛选', exact: true}).click();
-    await expect(statusFilter.getByRole('menu')).toBeVisible();
+    await page.getByRole('button', {name: '按释放状态筛选', exact: true}).click();
+    await expect(statusFilter).toBeVisible();
     await statusFilter.getByRole('button', {name: /^重\s*置$/}).click();
-    await statusFilter.getByRole('button', {name: /^筛\s*选$/}).click();
     await expect(page.getByRole('link', {name: plan.yieldId})).toBeVisible();
     await page.setViewportSize({width: 390, height: 844});
-    await page.getByRole('button', {name: '收起导航', exact: true}).click();
+    await expect(page.getByRole('button', {name: '展开导航', exact: true})).toBeVisible();
     await expect(page.locator('.ant-layout-sider')).toHaveCSS('width', '64px');
-    await page.getByRole('button', {name: '按Token筛选', exact: true}).click();
-    await expect(tokenFilter.getByRole('textbox')).toBeVisible();
+    await page.getByRole('button', {name: '按Worker / 会话筛选', exact: true}).click();
+    await expect(tokenFilter.getByRole('textbox', {name: '租约 Token'})).toBeVisible();
     await expect(tokenFilter.getByRole('button', {name: '重置', exact: true})).toBeVisible();
     await expect.poll(async () => Math.round((await tokenFilter.boundingBox())?.width ?? 0)).toBe(240);
     await expect(page.locator('.ant-dropdown').filter({has: tokenFilter})).toHaveCSS('opacity', '1');
@@ -845,14 +851,19 @@ test('successor history preserves generations and links without losing the origi
       .replace(/"(executionGeneration|authorityIndex)":"(\d+)"/g, '"$1":$2'),
   }));
   await go(page, '/changes/clusters/demo/change-1');
-  await expect(page.getByText('执行历史', {exact: true})).toBeVisible();
+  await expect(page.getByRole('tab', {name: '执行与阻塞'})).toHaveAttribute('aria-selected', 'true');
+  await expect(page.getByRole('tabpanel').getByText('分区执行与确认')).toBeVisible();
+  await page.screenshot({path: 'target/broker-change-execution.png', animations: 'disabled'});
+  await page.getByRole('tab', {name: '执行历史'}).click();
   await expect(page.getByText('已被替代', {exact: true})).toBeVisible();
   await expect(page.getByText('9007199254740993', {exact: true})).toBeVisible();
   const history = page.locator('.ant-card').filter({hasText: '执行历史'});
   await history.locator('.ant-table-row-expand-icon').first().click();
   await page.getByRole('button', {name: 'successor:1:next', exact: true}).click();
   await expect(page).toHaveURL(/changes\/clusters\/demo\/successor%3A1%3Anext/);
+  await page.getByRole('tab', {name: '原始计划'}).click();
   await expect(page.locator('.ant-card-head-title').getByText('原始计划', {exact: true})).toBeVisible();
+  await page.getByRole('tab', {name: '执行历史'}).click();
   await expect(history.getByText('已提交配置的在线投票节点不足多数派，等待恢复', {exact: true})).toBeVisible();
 });
 
@@ -864,8 +875,8 @@ test('small numeric authority values from HTTP satisfy the exact int64 contract'
     json: {...change, pendingChanges: [current], executionHistory: [current]},
   }));
   await go(page, '/changes/clusters/demo/change-1');
-  await expect(page.getByText('执行历史', {exact: true})).toBeVisible();
-  await expect(page.getByText('已提交配置的在线投票节点不足多数派，等待恢复', {exact: true})).toBeVisible();
+  await expect(page.getByRole('tab', {name: '执行历史'})).toBeVisible();
+  await expect(page.getByRole('tabpanel').getByText('已提交配置的在线投票节点不足多数派，等待恢复', {exact: true})).toBeVisible();
   await expect(page.getByText('响应字段', {exact: false})).toHaveCount(0);
 });
 
@@ -933,14 +944,14 @@ const clusterList = (ids: string[]) => ({count: ids.length,
   clusters: ids.map(clusterId => ({...config, clusterId, registeredBrokerCount: 0, onlineBrokerCount: 0}))});
 async function rebalance(page: Page) {
   await go(page, '/clusters');
-  await page.getByRole('button', {name: 'Rebalance', exact: true}).click();
-  await page.getByRole('button', {name: '确认执行'}).click();
+  await page.getByRole('button', {name: '分区均衡 demo 集群', exact: true}).click();
+  await page.getByRole('button', {name: '确认分区均衡'}).click();
 }
 test('all incoming routes display real HTTP snapshots without runtime errors', async ({page}) => {
   const errors: string[] = [];
   page.on('pageerror', e => errors.push(e.message));
-  for (const [path, title] of [['/', '集群总览'], ['/pd', 'PD 管理'], ['/clusters', 'Broker 集群'], ['/workers', 'Worker'],
-    ['/subscriptions/mirrors', 'Mirror 列表'], ['/subscriptions/distributions', '任务订阅'], ['/changes', '变更追踪']]) {
+  for (const [path, title] of [['/', '运行总览'], ['/pd', 'PD 管理'], ['/clusters', 'Broker 集群'], ['/workers', 'Worker 注册'],
+    ['/subscriptions/mirrors', 'Mirror 关系'], ['/subscriptions/distributions', '任务订阅'], ['/changes', '变更追踪']]) {
     await go(page, path);
     await expect(page.getByRole('heading', {name: title, exact: true})).toBeVisible();
     if (path === '/clusters') {
@@ -1016,6 +1027,130 @@ test('overview summary cards stay equal in each row without registered Brokers',
     }
   }
 });
+
+test('change tracking preserves the tab indicator and refreshes the selected list across all categories', async ({page}) => {
+  await go(page, '/changes?tab=pd');
+  const indicator = page.locator('.change-list-page .ant-tabs-ink-bar');
+  const originalIndicator = await indicator.elementHandle();
+  expect(originalIndicator).not.toBeNull();
+  const assertTab = async (name: string, endpoint: string) => {
+    const tab = page.getByRole('tab', {name, exact: true});
+    await expect(tab).toHaveAttribute('aria-selected', 'true');
+    expect(await originalIndicator!.evaluate(element => element.isConnected)).toBe(true);
+    await expect.poll(async () => {
+      const [bar, label] = await Promise.all([indicator.boundingBox(), tab.boundingBox()]);
+      return bar && label ? Math.max(Math.abs(bar.x - label.x), Math.abs(bar.width - label.width)) : Infinity;
+    }).toBeLessThan(1);
+    const request = page.waitForRequest(request => new URL(request.url()).pathname === `/api/v1${endpoint}`);
+    await page.getByRole('button', {name: '刷新', exact: true}).click();
+    await request;
+  };
+  await assertTab('PD 拓扑变更', '/pd/changes/active');
+  for (const [name, endpoint] of [
+    ['订阅创建/删除', '/broker/job-subscriptions'],
+    ['PD 拓扑变更', '/pd/changes/active'],
+    ['Broker 拓扑变更', '/broker/clusters'],
+    ['订阅创建/删除', '/broker/job-subscriptions'],
+    ['Broker 拓扑变更', '/broker/clusters'],
+  ]) {
+    await page.getByRole('tab', {name, exact: true}).click();
+    await assertTab(name, endpoint);
+  }
+  await page.goBack();
+  await assertTab('订阅创建/删除', '/broker/job-subscriptions');
+  await page.goForward();
+  await assertTab('Broker 拓扑变更', '/broker/clusters');
+});
+
+for (const theme of ['light', 'dark']) {
+  test(`Subscription creation drawer keeps fields and footer reachable across widths (${theme})`, async ({page}) => {
+    await go(page, '/subscriptions/distributions?clusterId=demo');
+    if (theme === 'dark') await page.getByRole('button', {name: '切换暗色主题'}).click();
+    for (const [tab, action, title] of [['普通任务', '创建普通任务', '创建任务订阅'], ['定时任务', '创建定时任务', '创建定时订阅']]) {
+      await page.getByRole('tab', {name: tab, exact: true}).click();
+      for (const width of [1440, 390]) {
+        await page.setViewportSize({width, height: 844});
+        await page.getByRole('button', {name: action, exact: true}).click();
+        const drawer = page.getByRole('dialog', {name: title, exact: true});
+        await expect(drawer).toBeVisible();
+        const footer = drawer.locator('.ant-drawer-footer');
+        await expect(footer.getByRole('button', {name: '创建', exact: true})).toBeInViewport({ratio: 1});
+        await expect(footer.getByRole('button', {name: /取\s*消/})).toBeInViewport({ratio: 1});
+        await expect(drawer.locator('.cm-editor')).toBeVisible();
+        await expect.poll(async () => {
+          const box = await drawer.boundingBox();
+          return box ? Math.max(-box.x, box.x + box.width - width) : Infinity;
+        }).toBeLessThanOrEqual(1);
+        expect(await drawer.locator('.ant-drawer-body').evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
+        await page.screenshot({path: `target/subscription-create-${tab === '普通任务' ? 'job' : 'timer'}-${theme}-${width}.png`, animations: 'disabled'});
+        await drawer.getByRole('button', {name: '关闭创建抽屉', exact: true}).click();
+        await expect(drawer).toBeHidden();
+      }
+    }
+  });
+}
+
+test('grouped navigation exposes the existing lists and highlights the most specific route', async ({page}) => {
+  await go(page, '/workers');
+  const nav = page.getByRole('navigation', {name: '主导航'});
+  await expect(nav.getByText('业务执行', {exact: true})).toBeVisible();
+  await expect(nav.getByText('资源管理', {exact: true})).toBeVisible();
+  await nav.getByRole('menuitem', {name: '任务释放', exact: true}).click();
+  await expect(page.getByRole('heading', {name: '任务释放记录', exact: true})).toBeVisible();
+  const active = nav.getByRole('menuitem', {name: '任务释放', exact: true});
+  await expect(active).toHaveClass(/ant-menu-item-selected/);
+  await expect.poll(() => active.evaluate(element => getComputedStyle(element, '::before').height)).toBe('17px');
+  await expect(nav.getByRole('menuitem', {name: '变更追踪', exact: true})).toBeInViewport({ratio: 1});
+  await expect(nav.getByRole('menuitem', {name: 'Worker 注册', exact: true})).not.toHaveClass(/ant-menu-item-selected/);
+  await page.getByRole('button', {name: '收起导航', exact: true}).click();
+  await nav.getByRole('menuitem', {name: '任务订阅', exact: true}).click();
+  await expect(page.getByRole('heading', {name: '任务订阅', exact: true})).toBeVisible();
+  await nav.getByRole('menuitem', {name: 'Mirror 关系', exact: true}).click();
+  await expect(page.getByRole('heading', {name: 'Mirror 关系', exact: true})).toBeVisible();
+});
+
+test('Mirror relationship filters and the related resource link preserve scope', async ({page}) => {
+  const requests: URL[] = [];
+  await page.route('**/api/v1/broker/job-subscription-mirrors?**', route => {
+    requests.push(new URL(route.request().url()));
+    return route.fulfill({json: {mirrors: [{mirrorKey: 42, sourceClusterId: 'demo', targetClusterId: 'target', status: 'ACTIVE'}]}});
+  });
+  await go(page, '/subscriptions/mirrors');
+  await expect(page.locator('.metric-strip-separated .metric-value')).toHaveText(['1', '1', '1']);
+  await page.screenshot({path: 'target/mirror-list-light.png', animations: 'disabled'});
+  await page.getByRole('button', {name: '按单向任务订阅关系筛选'}).click();
+  const filter = page.getByRole('dialog', {name: '单向任务订阅关系筛选'});
+  await filter.getByRole('textbox', {name: '源集群'}).fill('demo');
+  await filter.getByRole('textbox', {name: '目标集群'}).fill('target');
+  await filter.getByRole('button', {name: '应用筛选'}).click();
+  await expect.poll(() => requests.at(-1)?.search).toBe('?sourceClusterId=demo&targetClusterId=target');
+  await page.getByRole('button', {name: '关系详情'}).click();
+  await page.getByRole('button', {name: '返回列表'}).click();
+  await expect(page).toHaveURL(/sourceClusterId=demo&targetClusterId=target$/);
+  await page.getByRole('button', {name: '关联任务订阅'}).click();
+  await expect(page).toHaveURL(/creationType=MIRROR&fromMirror=42$/);
+  await expect(page.getByText('正在查看 Mirror 关联订阅')).toBeVisible();
+  await expect(page.locator('.resource-list-table .ant-table-row')).toHaveCount(1);
+});
+
+test('Worker drawer keeps the snapshot visible while switching detail tabs', async ({page}) => {
+  await page.route('**/api/v1/workers', route => route.fulfill({json: {
+    generatedAt: worker.lastRenewal, total: 1, online: 1, offline: 0, workers: [worker],
+  }}));
+  await go(page, '/workers');
+  await page.getByRole('button', {name: worker.name, exact: true}).click();
+  const drawer = page.getByRole('dialog', {name: 'Worker 注册详情'});
+  await expect(drawer.getByRole('tab', {name: '注册信息'})).toHaveAttribute('aria-selected', 'true');
+  for (const [tab, field] of [['时间与续约', '租约到期'], ['消费配置', '容量使用率'], ['拉取变量', '任务激活时需要读取的变量']]) {
+    await drawer.getByRole('tab', {name: tab, exact: true}).click();
+    await expect(drawer.getByRole('tabpanel').getByText(field, {exact: true})).toBeVisible();
+    await expect(drawer.getByText('活动任务', {exact: true})).toBeVisible();
+  }
+  await page.keyboard.press('Escape');
+  await expect(drawer).toBeHidden();
+  await page.getByRole('button', {name: worker.name, exact: true}).click();
+  await expect(drawer.getByRole('tab', {name: '注册信息'})).toHaveAttribute('aria-selected', 'true');
+});
 test('PD follower shows members and configuration when no member change is active', async ({page}) => {
   await page.route('**/api/v1/pd/topology', route => route.fulfill({json: {
     localMemberId: 'pd-1', leaderId: 'pd-0', term: 1, quorum: 2,
@@ -1067,7 +1202,7 @@ test('theme and collapsed navigation preserve source design', async ({page}) => 
     expect(await brokerButton.evaluate(el => [getComputedStyle(el).backgroundColor, getComputedStyle(el).color])).toEqual(pdColors);
     await page.screenshot({path: `/tmp/taskite-config-button-${theme}.png`, fullPage: true, animations: 'disabled'});
     await go(page, '/clusters');
-    const balanceButton = page.getByRole('button', {name: 'Rebalance', exact: true});
+    const balanceButton = page.getByRole('button', {name: '分区均衡 demo 集群', exact: true});
     await expect(balanceButton).toBeEnabled();
     await page.screenshot({path: `/tmp/taskite-rebalance-button-${theme}.png`, fullPage: true, animations: 'disabled'});
   }
@@ -1102,6 +1237,9 @@ test('real API Raft roles preserve reference badge styles in both themes', async
   await go(page, '/clusters/demo');
   await page.getByRole('tab', {name: 'Broker', exact: true}).click();
   await page.getByRole('button', {name: '详情', exact: true}).click();
+  const brokerDrawer = page.getByRole('dialog', {name: /节点详情/});
+  await expect(brokerDrawer.getByRole('tab', {name: '节点信息'})).toHaveAttribute('aria-selected', 'true');
+  await brokerDrawer.getByRole('tab', {name: /分区报告/}).click();
   await expect(page.locator('.ant-drawer .ant-tag', {hasText: /^Leader$/})).toHaveCSS('background-color', 'rgb(57, 44, 23)');
 });
 test('int64 key survives HTTP parsing and detail reload', async ({page}) => {
@@ -1139,7 +1277,7 @@ test('Job Type uses plain bounded text with full hover and focus values in both 
       expect(await text.evaluate(el => el.scrollWidth > el.clientWidth && el.clientWidth <= 144)).toBe(true);
       await text.hover();
       await expect(page.getByRole('tooltip')).toHaveText(longType);
-      await page.getByRole('heading', {name: 'Worker', exact: true}).hover();
+      await page.getByRole('heading', {name: 'Worker 注册', exact: true}).hover();
       await text.focus();
       await expect(page.getByRole('tooltip')).toHaveText(longType);
       if (width === 1440) await page.screenshot({path: `/tmp/taskite-worker-plain-${theme}.png`, animations: 'disabled'});
@@ -1662,7 +1800,7 @@ test('Broker endpoints stay on one line with ellipsis and full hover text across
   await expect(table.locator('.ant-table-row')).toHaveCount(endpoints.length);
   for (const width of [1440, 1100, 768, 390]) {
     await page.setViewportSize({width, height: 1000});
-    if (width === 390) await page.getByRole('button', {name: '收起导航'}).click();
+    if (width === 390) await expect(page.getByRole('button', {name: '展开导航'})).toBeVisible();
     for (const theme of ['light', 'dark']) {
       if (theme === 'dark') await page.getByRole('button', {name: '切换暗色主题'}).click();
       const layout = await table.evaluate(el => [...el.querySelectorAll('.ant-table-row > td')].map(cell => {
@@ -1736,7 +1874,7 @@ test('PD member addresses and dashboard keep complete IPv6 endpoints and ports',
   await expect(table.locator('.network-endpoint-value')).toHaveText([httpEndpoint, httpEndpoint, '[2001:db8::2]:26502']);
   for (const width of [1440, 768, 390]) {
     await page.setViewportSize({width, height: 1000});
-    if (width === 390) await page.getByRole('button', {name: '收起导航'}).click();
+    if (width === 390) await expect(page.getByRole('button', {name: '展开导航'})).toBeVisible();
     await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
     expect(await table.locator('.network-endpoint-value').evaluateAll(elements => elements.every(el => {
       const box = el.getBoundingClientRect();
@@ -1795,6 +1933,7 @@ test('ordinary HTTP copies full endpoints, IDs and resource content without Clip
   await verifyCopy(page.locator('.network-endpoint-copy'), endpoint);
   await verifyCopy(page.locator('.broker-list-table .copyable-id button'), 'b0');
   await page.goto(`${origin}/console/#/subscriptions/distributions/9007199254741052`);
+  await page.getByRole('tab', {name: '订阅信息与原文', exact: true}).click();
   await verifyCopy(page.getByRole('button', {name: '复制原文', exact: true}), JSON.stringify(resource.subscription, null, 2));
   await expect(page.getByText('已复制任务订阅原文', {exact: true})).toBeVisible();
   await reader.close();
@@ -2133,7 +2272,7 @@ test('interrupted write stays unknown and is not resubmitted', async ({page}) =>
   await page.route('**/api/v1/broker/clusters/demo/rebalance', r => {writes++; return r.abort('failed');});
   await rebalance(page);
   await expect(page.locator('.ant-modal')).toContainText('结果未知');
-  await expect(page.getByRole('button', {name: '确认执行'})).toBeDisabled();
+  await expect(page.getByRole('button', {name: '确认分区均衡'})).toBeDisabled();
   expect(writes).toBe(1);
 });
 test('malformed acceptance displays protocol error and known change ID', async ({page}) => {
@@ -2141,7 +2280,7 @@ test('malformed acceptance displays protocol error and known change ID', async (
   await rebalance(page);
   await expect(page.locator('.ant-modal')).toContainText('PROTOCOL_ERROR');
   await expect(page.locator('.ant-modal')).toContainText('change-1');
-  await expect(page.getByRole('button', {name: '确认执行'})).toBeDisabled();
+  await expect(page.getByRole('button', {name: '确认分区均衡'})).toBeDisabled();
 });
 test('cancel rechecks specified change and retains original plan', async ({page}) => {
   let cancelled = false;
@@ -2154,6 +2293,7 @@ test('cancel rechecks specified change and retains original plan', async ({page}
   await expect(page.locator('.ant-modal')).toContainText('取消不回滚');
   await page.getByRole('button', {name: '确认取消'}).click();
   await expect(page.getByText('已取消', {exact: true})).toBeVisible();
+  await page.getByRole('tab', {name: '原始计划'}).click();
   await expect(page.getByText('original', {exact: true})).toBeVisible();
 });
 test('reconciling recovery plan explains cancellation restriction without DELETE', async ({page}) => {
@@ -2226,9 +2366,9 @@ test('resource list filters columns locally and restores pagination after detail
   await expect(page.locator('.ant-table-thead th').first()).toHaveText('分发 Key');
   for (const [label, value] of [['任务类型', 'charge'], ['任务订阅名称', 'ORDER'], ['所属租户', 'a'], ['所属集群', 'demo']]) {
     await page.locator('.ant-table-thead').getByLabel(`按${label}筛选`).click();
-    const dropdown = page.getByRole('group', {name: `${label}筛选`, exact: true});
-    await dropdown.getByRole('textbox', {name: `按${label}筛选`}).fill(value);
-    await dropdown.getByRole('button', {name: '筛选', exact: true}).click();
+    const dropdown = page.getByRole('dialog', {name: `${label}筛选`, exact: true});
+    await dropdown.getByRole('textbox', {name: label}).fill(value);
+    await dropdown.getByRole('button', {name: '应用筛选', exact: true}).click();
   }
   await expect(page.locator('.resource-statistics .metric-strip')).toHaveCount(1);
   await expect(page.locator('.resource-statistics .metric-value').first()).toHaveText('26');
@@ -2245,9 +2385,9 @@ test('resource list filters columns locally and restores pagination after detail
   await page.reload();
   await expect(page.locator('.ant-pagination-item-active')).toHaveText('2');
   await page.locator('.ant-table-thead').getByLabel('按任务类型筛选').click();
-  const dropdown = page.getByRole('group', {name: '任务类型筛选', exact: true});
+  const dropdown = page.getByRole('dialog', {name: '任务类型筛选', exact: true});
   await dropdown.getByRole('textbox').fill('order');
-  await dropdown.getByRole('button', {name: '筛选', exact: true}).click();
+  await dropdown.getByRole('button', {name: '应用筛选', exact: true}).click();
   await expect(page.locator('.ant-table-row')).toHaveCount(0);
   await expect(page.locator('.resource-statistics .metric-value').first()).toHaveText('26');
   await expect(page.locator('[data-cluster-id="demo"] .cluster-count-value').first()).toHaveText('25');
@@ -2273,6 +2413,7 @@ test('resource statistics separate deployment and mirror and omit deleted assets
   await expect(page.getByRole('button', {name: 'deleted', exact: true})).toHaveCount(0);
   const mirrorRow = page.locator('.ant-table-row').filter({hasText: 'Mirror'});
   await mirrorRow.getByRole('button', {name: '详情', exact: true}).click();
+  await page.getByRole('tab', {name: '订阅信息与原文', exact: true}).click();
   await expect(page.locator('.ant-descriptions').getByRole('button', {name: 'target', exact: true})).toBeVisible();
   await expect(page.locator('.resource-information .ant-tag').getByText('Mirror', {exact: true})).toBeVisible();
   await expect(page.locator('.resource-information .resource-text').getByText('demo', {exact: true})).toBeVisible();
@@ -2355,7 +2496,9 @@ for (const theme of ['light', 'dark']) {
 test('resource details display original text and mirror progress with navigation both ways', async ({page}) => {
   await go(page, `/subscriptions/distributions/${resource.distributionKey}`);
   await expect(page.getByText('已确认分区：', {exact: true})).toHaveCount(2);
+  await page.getByRole('tab', {name: '订阅信息与原文', exact: true}).click();
   await expect(page.locator('pre')).toHaveText(JSON.stringify(resource.subscription, null, 2));
+  await page.getByRole('tab', {name: '分发进度', exact: true}).click();
   await page.getByRole('button', {name: '查看 Mirror', exact: true}).click();
   await expect(page).toHaveURL(/subscriptions\/mirrors\/42$/);
   await page.getByRole('button', {name: '查看任务订阅分发', exact: true}).click();
@@ -2385,9 +2528,10 @@ test('resource redistribution sends exact generation and refreshes acknowledgeme
   await page.getByRole('button', {name: '确认下发', exact: true}).click();
   await expect(page.locator('.ant-modal')).not.toBeVisible();
   expect(received).toEqual({expectedGeneration: '9007199254741053'});
-  await expect(page.getByText('已受理重新下发', {exact: false})).toBeVisible();
-  await expect(page.getByText('9007199254741054', {exact: true})).toBeVisible();
+  await expect(page.getByRole('status', {name: '重新下发已受理'})).toContainText('第 9007199254741054 轮');
   await expect(page.getByText('暂无', {exact: true})).toHaveCount(2);
+  await page.getByRole('tab', {name: '订阅信息与原文', exact: true}).click();
+  await expect(page.getByText('9007199254741054', {exact: true})).toBeVisible();
 });
 
 test('resource redistribution handles rejected and unknown results without resubmitting', async ({page}) => {
@@ -2417,7 +2561,7 @@ test('completed resource continues polling and deleted resources disable redistr
   await go(page, `/subscriptions/distributions/${resource.distributionKey}`);
   await expect(page.getByRole('button', {name: '重新下发', exact: true})).toBeEnabled();
   deleted = true;
-  await expect(page.getByText('已删除', {exact: true})).toHaveCount(2, {timeout: 7000});
+  await expect(page.locator('.page-header').getByText('已删除', {exact: true})).toBeVisible({timeout: 7000});
   await expect(page.getByRole('button', {name: '重新下发', exact: true})).toBeDisabled();
 });
 
@@ -2476,10 +2620,12 @@ for (const theme of ['light', 'dark']) {
     await page.screenshot({path: `target/resource-list-${theme}.png`, animations: 'disabled', fullPage: true});
     await page.locator('.ant-table-row').nth(1).getByRole('link', {name: resource.distributionKey, exact: true}).click();
     await expect(page).toHaveURL(/assetClusterId=target/);
+    await page.getByRole('tab', {name: '订阅信息与原文', exact: true}).click();
     await expect(page.locator('.resource-information').getByRole('button', {name: 'target', exact: true})).toBeVisible();
     await page.getByRole('button', {name: '返回列表', exact: true}).click();
     await row.getByRole('link', {name: resource.distributionKey, exact: true}).click();
     await expect(page).toHaveURL(/assetClusterId=demo/);
+    await page.getByRole('tab', {name: '订阅信息与原文', exact: true}).click();
     await expect(page.locator('pre')).toBeVisible();
     const header = page.locator('.page-header');
     await expect(header.getByRole('button', {name: '重新下发', exact: true})).toBeVisible();
@@ -2507,10 +2653,12 @@ for (const theme of ['light', 'dark']) {
     for (const status of await page.locator('.resource-detail-page .ant-tag-success').all()) {
       expect(await status.evaluate(palette)).toEqual(productStatusPalette);
     }
+    await page.getByRole('tab', {name: '分发进度', exact: true}).click();
     const target = page.locator('.distribution-target').first();
     await expect(target.getByRole('button', {name: 'demo', exact: true})).toBeVisible();
     await page.screenshot({path: `target/resource-detail-${theme}.png`, animations: 'disabled', fullPage: true});
     await page.setViewportSize({width: 720, height: 1000});
+    await page.getByRole('tab', {name: '订阅信息与原文', exact: true}).click();
     await checkInlineFields();
     await page.screenshot({path: `target/resource-detail-narrow-${theme}.png`, animations: 'disabled', fullPage: true});
   });
@@ -2534,8 +2682,8 @@ test('follower console keeps mutation entry points and sends writes to the curre
   await expect(page.getByText('只读模式', {exact: true})).toHaveCount(0);
   await go(page, '/clusters');
   await expect(page.getByRole('button', {name: '创建集群', exact: true})).toBeEnabled();
-  await page.getByRole('button', {name: 'Rebalance', exact: true}).click();
-  await page.getByRole('button', {name: '确认执行'}).click();
+  await page.getByRole('button', {name: '分区均衡 demo 集群', exact: true}).click();
+  await page.getByRole('button', {name: '确认分区均衡'}).click();
   await expect(page.getByText('无需变更，已刷新配置')).toBeVisible();
   expect(submitted).toBe(true);
 });
@@ -2544,7 +2692,7 @@ test('Mirror delete consumes 204 and refreshes list', async ({page}) => {
   await page.route('**/api/v1/broker/job-subscription-mirrors', r => r.fulfill({json: {mirrors: deleted ? [] : [{mirrorKey: 42, sourceClusterId: 'demo', targetClusterId: 'target', status: 'ACTIVE'}]}}));
   await page.route('**/api/v1/broker/job-subscription-mirrors/42', r => {deleted = true; return r.fulfill({status: 204});});
   await go(page, '/subscriptions/mirrors');
-  await page.getByRole('button', {name: '删除', exact: true}).click();
+  await page.getByRole('button', {name: '删除 demo 到 target 的 Mirror', exact: true}).click();
   await page.getByRole('button', {name: '确认删除'}).click();
   await expect(page.getByText('暂无 Mirror 关系')).toBeVisible();
 });
@@ -2575,7 +2723,7 @@ test('no registered broker renders waiting view and allows cluster deletion', as
   await expect(page.getByText('等待 Broker 注册', {exact: true})).toBeVisible();
   await expect(page.getByRole('button', {name: '修改配置', exact: true})).toBeDisabled();
   await go(page, '/clusters');
-  await page.getByRole('button', {name: '删除', exact: true}).click();
+  await page.getByRole('button', {name: '删除 demo 集群', exact: true}).click();
   await expect(page.getByText('该集群作为 Source 或 Target 的所有 Mirror 关系也将一并删除。', {exact: true})).toBeVisible();
   await page.getByPlaceholder('输入 demo').fill('demo');
   await page.getByRole('button', {name: '确认删除'}).click();
@@ -2584,7 +2732,7 @@ test('no registered broker renders waiting view and allows cluster deletion', as
 test('known history remains isolated by deployment', async ({page}) => {
   await go(page, '/changes/pd/pd-change');
   await expect(page.getByText('已完成', {exact: true})).toBeVisible();
-  await go(page, '/changes');
+  await go(page, '/changes?tab=pd');
   await expect(page.getByText('访问记录 (1)')).toBeVisible();
   await page.route('**/api/v1/console/bootstrap', r => r.fulfill({json: {productName: 'Taskite Console', consoleBasePath: '/console/', apiBasePath: '/api/v1',
     buildVersion: 'test', deploymentId: 'another-deployment', nodeId: 'pd-0'}}));
@@ -2597,17 +2745,17 @@ test('priority map broker names matching long fields remain integer values', asy
     currentTopology: [{partitionId: 1, status: 'COMPLETED', desiredVoters: ['term'], currentVoters: ['term'], learners: [],
       desiredPrimary: 'term', priorities: {term: 100, epoch: 1}}]}}));
   await go(page, '/changes/clusters/demo/change-1');
+  await page.getByRole('tab', {name: '拓扑对比'}).click();
   await page.locator('.ant-table-row-expand-icon').click();
   await expect(page.getByText('Priorities：{"term":100,"epoch":1}')).toBeVisible();
 });
-test('Mirror ACTIVE badge uses Worker style and endpoints remain symmetric in both themes', async ({page}) => {
+test('Mirror status and endpoint layout stay readable in both themes', async ({page}) => {
   const mirror = {mirrorKey: 42, sourceClusterId: 'source-cluster-with-a-long-identifier', targetClusterId: 'target', status: 'ACTIVE'};
   await page.route('**/api/v1/broker/job-subscription-mirrors/42', r => r.fulfill({json: mirror}));
   await go(page, '/subscriptions/mirrors');
-  const tag = page.locator('.ant-table-row .ant-tag').filter({hasText: /^活跃$/});
+  const tag = page.locator('.ant-table-row .ant-tag').filter({hasText: /^ACTIVE$/});
   await expect(tag).toHaveClass(/ant-tag-success/);
-  await expect(tag).toContainText('活跃');
-  await expect(tag.locator('svg')).toHaveCount(1);
+  await expect(tag).toContainText('ACTIVE');
   await go(page, '/subscriptions/mirrors/42');
   for (const dark of [false, true]) {
     if (dark) await page.getByRole('button', {name: '切换暗色主题'}).click();
@@ -2624,10 +2772,11 @@ test('Mirror ACTIVE badge uses Worker style and endpoints remain symmetric in bo
   }
   await page.setViewportSize({width: 480, height: 900});
   const endpoints = page.locator('.mirror-endpoint');
-  const source = (await endpoints.nth(0).boundingBox())!;
-  const target = (await endpoints.nth(1).boundingBox())!;
-  expect(target.y).toBeGreaterThan(source.y + source.height);
-  expect(Math.abs(source.x - target.x)).toBeLessThan(1);
+  await expect.poll(() => endpoints.evaluateAll(elements => {
+    if (elements.length !== 2) return false;
+    const [source, target] = elements.map(element => element.getBoundingClientRect());
+    return target.top > source.bottom && Math.abs(source.left - target.left) < 1;
+  })).toBe(true);
   await expect.poll(() => page.evaluate(() =>
     document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
 });
@@ -2635,23 +2784,26 @@ test('Worker header filters preserve other URL fields and can reset from an empt
   await page.route('**/api/v1/workers?**', r => r.fulfill({json: {generatedAt: worker.lastRenewal, total: 0, online: 0, offline: 0, workers: []}}));
   await go(page, '/workers?cluster=demo&worker=selected-key');
   await expect(page.locator('.filter-toolbar')).toHaveCount(0);
-  const filter = (label: string) => page.locator('.ant-table-filter-trigger').filter({has: page.locator(`[aria-label="按${label}筛选"]`)});
-  await filter('租户').click();
-  await page.getByRole('textbox', {name: '按租户筛选'}).fill(' a ');
-  await page.getByRole('button', {name: '筛选', exact: true}).click();
+  const filter = (label: string) => page.getByRole('button', {name: `按${label}筛选`, exact: true});
+  const scope = page.getByRole('dialog', {name: '集群 / 租户筛选'});
+  await filter('集群 / 租户').click();
+  await page.getByRole('textbox', {name: '所属租户'}).fill(' a ');
+  await scope.getByRole('button', {name: '应用筛选', exact: true}).click();
   await expect(page).toHaveURL(/cluster=demo&worker=selected-key&tenant=a$/);
   await expect(page.getByText('暂无符合筛选条件的 Worker，可在表头重置筛选')).toBeVisible();
-  await filter('名称').click();
-  await page.getByRole('textbox', {name: '按名称筛选'}).fill('payment');
-  await page.getByRole('textbox', {name: '按名称筛选'}).press('Enter');
+  await filter('Worker / 注册标识').click();
+  await page.getByRole('textbox', {name: 'Worker 名称'}).fill('payment');
+  await page.getByRole('textbox', {name: 'Worker 名称'}).press('Enter');
   await expect(page).toHaveURL(/tenant=a&name=payment$/);
-  await filter('集群').click();
-  await page.getByRole('group', {name: '集群筛选'}).getByRole('button', {name: '重置', exact: true}).click();
+  await filter('集群 / 租户').click();
+  await page.getByRole('textbox', {name: '所属集群'}).clear();
+  await scope.getByRole('button', {name: '应用筛选', exact: true}).click();
   await expect(page).toHaveURL(/worker=selected-key&tenant=a&name=payment$/);
   await page.reload();
-  await expect(filter('租户')).toHaveClass(/active/);
-  await expect(filter('名称')).toHaveClass(/active/);
-  await expect(filter('集群')).not.toHaveClass(/active/);
+  await expect(filter('集群 / 租户')).toHaveClass(/active/);
+  await expect(filter('Worker / 注册标识')).toHaveClass(/active/);
+  await filter('集群 / 租户').click();
+  await expect(page.getByRole('textbox', {name: '所属集群'})).toBeEmpty();
 });
 test('return navigation shows the cached snapshot until the background refresh finishes', async ({page}) => {
   let hold = false;
@@ -2668,7 +2820,7 @@ test('return navigation shows the cached snapshot until the background refresh f
   await page.getByRole('menuitem', {name: 'Broker 集群', exact: true}).click();
   await expect(page.getByRole('heading', {name: 'Broker 集群', exact: true})).toBeVisible();
   hold = true;
-  await page.getByRole('menuitem', {name: 'Worker', exact: true}).click();
+  await page.getByRole('menuitem', {name: 'Worker 注册', exact: true}).click();
   await expect(page.getByRole('button', {name: 'payment', exact: true})).toBeVisible();
   await expect(page.locator('.ant-skeleton')).toHaveCount(0);
   await expect(page.locator('.console-content > div')).toHaveCSS('animation-name', 'none');
@@ -2685,9 +2837,10 @@ test('a new Worker filter never displays rows from another cached query', async 
   });
   await go(page, '/workers');
   await expect(page.getByRole('button', {name: 'payment', exact: true}).first()).toBeVisible();
-  await page.locator('.ant-table-filter-trigger').filter({has: page.locator('[aria-label="按租户筛选"]')}).click();
-  await page.getByRole('textbox', {name: '按租户筛选'}).fill('missing');
-  await page.getByRole('button', {name: '筛选', exact: true}).click();
+  await page.getByRole('button', {name: '按集群 / 租户筛选'}).click();
+  const scope = page.getByRole('dialog', {name: '集群 / 租户筛选'});
+  await scope.getByRole('textbox', {name: '所属租户'}).fill('missing');
+  await scope.getByRole('button', {name: '应用筛选'}).click();
   await expect(page).toHaveURL(/tenant=missing$/);
   await expect(page.getByRole('button', {name: 'payment', exact: true})).toHaveCount(0);
   release();
@@ -2700,8 +2853,8 @@ test('an authoritative 404 discards cached Mirror detail', async ({page}) => {
     : r.fulfill({json: {mirrorKey: 42, sourceClusterId: 'demo', targetClusterId: 'target', status: 'ACTIVE'}}));
   await go(page, '/subscriptions/mirrors/42');
   await expect(page.locator('.mirror-route')).toBeVisible();
-  await page.getByRole('menuitem', {name: 'Worker', exact: true}).click();
-  await expect(page.getByRole('heading', {name: 'Worker', exact: true})).toBeVisible();
+  await page.getByRole('menuitem', {name: 'Worker 注册', exact: true}).click();
+  await expect(page.getByRole('heading', {name: 'Worker 注册', exact: true})).toBeVisible();
   missing = true;
   await page.goBack();
   await expect(page.getByText(/MIRROR_NOT_FOUND/)).toBeVisible();
@@ -2710,12 +2863,12 @@ test('an authoritative 404 discards cached Mirror detail', async ({page}) => {
 test('navigation font remains lighter than hover and selected items', async ({page}) => {
   await go(page, '/workers');
   const item = page.getByRole('menuitem', {name: 'Broker 集群', exact: true});
-  await page.getByRole('heading', {name: 'Worker', exact: true}).hover();
+  await page.getByRole('heading', {name: 'Worker 注册', exact: true}).hover();
   await expect(item).toHaveCSS('font-weight', '500');
   await expect(item.locator('.ant-menu-title-content')).toHaveCSS('font-size', '14px');
   await item.hover();
   await expect(item).toHaveCSS('font-weight', '600');
-  await expect(page.getByRole('menuitem', {name: 'Worker', exact: true})).toHaveCSS('font-weight', '600');
+  await expect(page.getByRole('menuitem', {name: 'Worker 注册', exact: true})).toHaveCSS('font-weight', '600');
 });
 test('PD voters need no promotion even when heartbeat readiness is false', async ({page}) => {
   await page.route('**/api/v1/pd/topology', r => r.fulfill({json: {
@@ -2998,7 +3151,7 @@ test('PD change detail groups snapshots and current operation with compact metad
   await expect(page.getByRole('button', {name: '取消变更', exact: true})).toHaveCount(0);
   for (const width of [2048, 1440, 1100, 768, 390]) {
     await page.setViewportSize({width, height: 1058});
-    if (width === 390) await page.getByRole('button', {name: '收起导航'}).click();
+    if (width === 390) await expect(page.getByRole('button', {name: '展开导航'})).toBeVisible();
     for (const theme of ['light', 'dark']) {
       if (theme === 'dark') await page.getByRole('button', {name: '切换暗色主题'}).click();
       await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);

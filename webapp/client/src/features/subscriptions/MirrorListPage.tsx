@@ -17,29 +17,31 @@
  */
 
 import React, { useState, useCallback, useEffect } from 'react';
-import { Card, Table, Input, Button, Form, Modal, Empty, Tag, Select, Alert } from 'antd';
-import { useNavigate } from 'react-router-dom';
+import { Card, Table, Button, Form, Modal, Empty, Tag, Select, Alert, App } from 'antd';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import { ArrowRight, Plus, Trash2, HardDrive } from 'lucide-react';
-import { StatusTag } from '@/shared/ui/StatusTag';
 import { CopyableId } from '@/shared/ui/CopyableId';
 import { ConfirmModal } from '@/shared/ui/ConfirmModal';
-import { PageHeader } from '@/shared/ui/DetailPrimitives';
+import { PageHeader, MetricStrip } from '@/shared/ui/DetailPrimitives';
 import {apiClient, ApiError} from '@/shared/api/client';
 import {usePolling} from '@/shared/hooks/usePolling';
 import {RequestState, MutationError} from '@/shared/ui/RequestState';
-import {useSearchParams} from 'react-router-dom';
 import type { MirrorListResponse, MirrorItem, CreateMirrorRequest, ClusterListResponse } from '@/shared/api/types';
+import {ContextBanner, SnapshotNote} from '@/shared/ui/InteractionPrimitives';
+import {columnFilterTitles} from '@/shared/ui/ColumnFilters';
 
 export const MirrorListPage: React.FC = () => {
   const navigate = useNavigate();
+  const {message} = App.useApp();
   const [createOpen, setCreateOpen] = useState(false);
   const [deleteTarget, setDeleteTarget] = useState<MirrorItem | null>(null);
+  const [lastDeleted, setLastDeleted] = useState<MirrorItem | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [params, setParams] = useSearchParams();
   const source = params.get('sourceClusterId') || '';
   const target = params.get('targetClusterId') || '';
-  const [sourceInput, setSourceInput] = useState(source);
-  const [targetInput, setTargetInput] = useState(target);
+  const detailPath = (id: string) => `/subscriptions/mirrors/${encodeURIComponent(id)}${params.size ? `?${params}` : ''}`;
+  const [pagination, setPagination] = useState({current: 1, pageSize: 10});
   const state = usePolling(useCallback((signal: AbortSignal) => {
     const query = new URLSearchParams();
     if (source) query.set('sourceClusterId', source);
@@ -47,6 +49,11 @@ export const MirrorListPage: React.FC = () => {
     return apiClient.get<MirrorListResponse>(`/broker/job-subscription-mirrors${query.size ? `?${query}` : ''}`, signal);
   }, [source, target]), {interval: 5000, enabled: true, cacheKey: JSON.stringify(['mirrors', source, target])});
   const mirrorList = state.data;
+  const mirrors = mirrorList?.mirrors ?? [];
+  const filterTitle = columnFilterTitles(params, next => {
+    setPagination(p => ({...p, current: 1}));
+    setParams(next);
+  });
   const [createError, setCreateError] = useState<unknown>(null);
   const [form] = Form.useForm();
   const clusterState = usePolling(useCallback((signal: AbortSignal) =>
@@ -85,7 +92,8 @@ export const MirrorListPage: React.FC = () => {
       const result = await apiClient.post<MirrorItem>('/broker/job-subscription-mirrors', values);
       setCreateOpen(false);
       form.resetFields();
-      navigate(`/subscriptions/mirrors/${encodeURIComponent(result.mirrorKey)}`);
+      message.success(result.created === false ? '关系已存在，已打开现有 Mirror。' : 'Mirror 关系已建立；请继续查看任务订阅分发确认。');
+      navigate(detailPath(result.mirrorKey), {state: {creationResult: result.created}});
     } catch (error) {setCreateError(error);}
     finally {setSubmitting(false);}
   };
@@ -93,97 +101,70 @@ export const MirrorListPage: React.FC = () => {
   const handleDelete = async () => {
     if (!deleteTarget) return;
     await apiClient.delete(`/broker/job-subscription-mirrors/${encodeURIComponent(deleteTarget.mirrorKey)}`);
+    setLastDeleted(deleteTarget);
     setDeleteTarget(null);
     state.refresh();
   };
-  if (!mirrorList) return <RequestState state={state} />;
-
   return (
-    <div className="space-y-6">
-      <RequestState state={state} />
-      <PageHeader title="Mirror 列表" icon={<HardDrive size={22} />}
-        subtitle={`${mirrorList.mirrors.length} 条任务订阅同步关系`}
+    <div className="mirror-list-page space-y-6">
+      <RequestState state={{...state, loading: false}} />
+      <PageHeader title="Mirror 关系" icon={<HardDrive size={22} />}
+        subtitle="建立集群间的单向任务订阅关系，再到任务订阅详情确认分发结果。"
         actions={<Button type="primary" icon={<Plus size={14} />} onClick={() => {setCreateError(null); setCreateOpen(true);}}>
           创建 Mirror
         </Button>} />
 
-      <Card className="shadow-sm">
-        <div className="filter-toolbar mb-4">
-          <Input aria-label="筛选源集群" placeholder="源集群 ID" value={sourceInput} onChange={e => setSourceInput(e.target.value)} />
-          <Input aria-label="筛选目标集群" placeholder="目标集群 ID" value={targetInput} onChange={e => setTargetInput(e.target.value)} />
-          <Button onClick={() => {const next = new URLSearchParams(); if (sourceInput.trim()) next.set('sourceClusterId', sourceInput.trim()); if (targetInput.trim()) next.set('targetClusterId', targetInput.trim()); setParams(next);}}>筛选</Button>
-        </div>
-        {mirrorList.mirrors.length > 0 ? (
-          <Table
-            dataSource={mirrorList.mirrors}
+      <MetricStrip separated items={[
+        {label: '匹配关系', value: mirrorList ? mirrors.length : '—', tone: 'brand'},
+        {label: '源集群', value: mirrorList ? new Set(mirrors.map(m => m.sourceClusterId)).size : '—'},
+        {label: '目标集群', value: mirrorList ? new Set(mirrors.map(m => m.targetClusterId)).size : '—'},
+      ]} />
+      {lastDeleted && <div role="status" aria-label="Mirror 删除成功">
+        <ContextBanner tone="success" title={`已删除关系 · ${lastDeleted.sourceClusterId} → ${lastDeleted.targetClusterId}`}
+          description="已分发的任务订阅仍可在 任务订阅列表查看。" />
+      </div>}
+      <Card className="mirror-list-card">
+          <Table<MirrorItem>
+            dataSource={mirrors}
+            loading={state.loading}
             rowKey="mirrorKey"
-            size="small"
-            scroll={{ x: 720 }}
+            className="mirror-list-table"
+            scroll={{x: 800}}
+            pagination={{...pagination, onChange: (current, pageSize) => setPagination({current, pageSize})}}
+            locale={{emptyText: <Empty description={source || target ? '暂无符合条件的 Mirror 关系，可在表头重置筛选' : '暂无 Mirror 关系'}
+              image={Empty.PRESENTED_IMAGE_SIMPLE} />}}
             onRow={(record) => ({
-              onClick: () => navigate(`/subscriptions/mirrors/${record.mirrorKey}`),
+              onClick: (event) => {
+                if (!(event.target instanceof Element) || !event.target.closest('a, button')) navigate(detailPath(record.mirrorKey));
+              },
               className: 'cursor-pointer',
             })}
             columns={[
-              {
-                title: 'Mirror Key',
-                dataIndex: 'mirrorKey',
-                key: 'mirrorKey',
-                render: (v: string) => <CopyableId id={v} maxLength={24} />,
-              },
-              {
-                title: '源 → 目标',
-                key: 'direction',
-                render: (_, r: MirrorItem) => (
-                  <div className="flex items-center gap-2 text-sm">
-                    <Tag className="rounded-full text-xs" color="blue">{r.sourceClusterId}</Tag>
-                    <ArrowRight size={12} className="text-[hsl(var(--muted-foreground))]" />
-                    <Tag className="rounded-full text-xs" color="green">{r.targetClusterId}</Tag>
-                  </div>
-                ),
-              },
-              {
-                title: '状态',
-                dataIndex: 'status',
-                key: 'status',
-                width: 100,
-                render: (v: string) => <StatusTag status={v} />,
-              },
-              {
-                title: '创建',
-                dataIndex: 'created',
-                key: 'created',
-                width: 80,
-                render: (v?: boolean) =>
-                  v === true ? <Tag color="success" className="rounded-full text-xs">新建</Tag>
-                    : v === false ? <Tag className="rounded-full text-xs">已存在</Tag>
-                    : '-',
-              },
-              {
-                title: '',
-                key: 'action',
-                width: 80,
-                render: (_, record: MirrorItem) => (
-                  <Button
-                    size="small"
-                    danger
-                    icon={<Trash2 size={12} />}
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      setDeleteTarget(record);
-                    }}
-                  >
-                    删除
-                  </Button>
-                ),
-              },
+              {title: filterTitle('单向任务订阅关系', [
+                {key: 'sourceClusterId', label: '源集群', placeholder: '输入源集群精确查询'},
+                {key: 'targetClusterId', label: '目标集群', placeholder: '输入目标集群精确查询'},
+              ]), key: 'direction', width: 250, render: (_, record) => <div className="wk-mirror-cell">
+                <span><small>源集群</small><strong title={record.sourceClusterId}>{record.sourceClusterId}</strong></span>
+                <ArrowRight size={18} aria-hidden="true" />
+                <span><small>目标集群</small><strong title={record.targetClusterId}>{record.targetClusterId}</strong></span>
+              </div>},
+              {title: 'Mirror Key', dataIndex: 'mirrorKey', width: 220,
+                render: (id: string) => <CopyableId id={id} maxLength={23} to={detailPath(id)} />},
+              {title: '关系状态', dataIndex: 'status', width: 105,
+                render: (status: string) => <Tag color={status === 'ACTIVE' ? 'success' : 'default'}>{status}</Tag>},
+              {title: '操作', key: 'actions', width: 225, render: (_, record) => <div className="wk-row-actions">
+                <Button type="link" size="small" onClick={() => navigate(`/subscriptions/distributions?${new URLSearchParams({
+                  clusterId: record.targetClusterId, sourceClusterId: record.sourceClusterId,
+                  creationType: 'MIRROR', fromMirror: record.mirrorKey,
+                })}`)}>关联任务订阅</Button>
+                <Button type="link" size="small" onClick={() => navigate(detailPath(record.mirrorKey))}>关系详情</Button>
+                <Button danger type="text" size="small" aria-label={`删除 ${record.sourceClusterId} 到 ${record.targetClusterId} 的 Mirror`}
+                  onClick={() => setDeleteTarget(record)}>删除</Button>
+              </div>},
             ]}
           />
-        ) : (
-          <Empty description="暂无 Mirror 关系" image={Empty.PRESENTED_IMAGE_SIMPLE}>
-            <Button size="small" type="primary" onClick={() => {setCreateError(null); setCreateOpen(true);}}>创建 Mirror</Button>
-          </Empty>
-        )}
       </Card>
+      <SnapshotNote updated={state.lastUpdated}>每条关系都是源 → 目标，反向同步需要另一条关系。</SnapshotNote>
 
       {/* Create Modal */}
       <Modal
@@ -210,6 +191,7 @@ export const MirrorListPage: React.FC = () => {
         {!clustersUnavailable && clusters.length < 2 && <Alert className="mb-4" type="info" showIcon
           message="至少需要两个现有集群才能创建 Mirror" />}
         <Form form={form} layout="vertical" onFinish={handleCreate} className="pt-2">
+          <div className="wk-mirror-preview"><span><small>源集群</small><strong>{sourceClusterId||'选择源集群'}</strong></span><div><ArrowRight size={23}/><small>单向任务订阅关系</small></div><span><small>目标集群</small><strong>{targetClusterId||'选择目标集群'}</strong></span></div>
           <Form.Item
             name="sourceClusterId"
             label="源集群 ID"
@@ -239,6 +221,7 @@ export const MirrorListPage: React.FC = () => {
               notFoundContent={<Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="没有可选的目标集群" />} />
           </Form.Item>
         </Form>
+        {targetClusterId&&clusters.find(c=>c.clusterId===targetClusterId)?.onlineBrokerCount===0&&<Alert type="warning" showIcon message="目标集群当前没有在线 Broker" description="即使关系已建立，任务订阅仍需等待目标分区恢复后确认。"/>}
       </Modal>
 
       {/* Delete Confirm */}

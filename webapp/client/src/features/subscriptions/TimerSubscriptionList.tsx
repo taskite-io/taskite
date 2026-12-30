@@ -12,7 +12,7 @@
  * provided "AS IS", without warranties or conditions of any kind.
  */
 import React, {useState} from 'react';
-import {Button, Card, Descriptions, Drawer, Empty, Input, Select, Space, Table, Tag, Tooltip} from 'antd';
+import {Button, Card, Descriptions, Drawer, Empty, Space, Table, Tag, Tooltip} from 'antd';
 import {useNavigate, useSearchParams} from 'react-router-dom';
 import type {TimerSubscription, TimerSubscriptionListResponse} from '@/shared/api/types';
 import {usePolling} from '@/shared/hooks/usePolling';
@@ -22,6 +22,9 @@ import {MetricStrip} from '@/shared/ui/DetailPrimitives';
 import {RequestState} from '@/shared/ui/RequestState';
 import {SubscriptionText} from './SubscriptionText';
 import {JsonEditor} from '@/shared/ui/JsonEditor';
+import {columnFilterTitles} from '@/shared/ui/ColumnFilters';
+import {SnapshotNote} from '@/shared/ui/InteractionPrimitives';
+import {X} from 'lucide-react';
 import {DeleteSubscriptionModal} from './DeleteSubscriptionModal';
 
 export function TimerSubscriptionList({state}: {
@@ -38,13 +41,7 @@ export function TimerSubscriptionList({state}: {
     (!params.get('clusterId') || item.clusterId === params.get('clusterId')) &&
     (!params.get('tenantId') || item.tenantId === params.get('tenantId')) &&
     (!params.get('jobType') || item.jobTypes.includes(params.get('jobType')!)));
-  const filter = (key: string, value?: string) => {
-    const next = new URLSearchParams(params);
-    if (value?.trim()) next.set(key, value.trim()); else next.delete(key);
-    next.delete('page');
-    setParams(next);
-  };
-  const options = (values: string[]) => [...new Set(values)].sort().map(value => ({value, label: value}));
+  const filterTitle = columnFilterTitles(params, setParams);
   const pageSize = [10, 20, 50, 100].includes(Number(params.get('pageSize'))) ? Number(params.get('pageSize')) : 20;
   const requested = Number(params.get('page') || 1);
   const page = Number.isSafeInteger(requested) && requested > 0
@@ -56,27 +53,14 @@ export function TimerSubscriptionList({state}: {
   return <>
     <RequestState state={{...state, loading: false}} />
     <section className="resource-statistics" aria-label="定时任务统计">
-      <MetricStrip items={[
+      <MetricStrip separated items={[
         {label: '定时任务', value: state.data ? subscriptions.length : '—', tone: 'brand'},
         {label: '单次任务', value: state.data ? subscriptions.filter(item => item.type === 'DURATION').length : '—'},
         {label: '循环任务', value: state.data ? subscriptions.filter(item => item.type === 'CYCLE').length : '—', tone: 'info'},
         {label: 'Cron 任务', value: state.data ? subscriptions.filter(item => item.type === 'CRON').length : '—', tone: 'success'},
       ]} />
     </section>
-    <Card className="shadow-sm" title={`定时任务 · ${filtered.length}`}>
-      <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3 mb-4" role="group" aria-label="定时任务筛选">
-        <Input aria-label="按定时任务名称筛选" placeholder="按名称筛选" allowClear value={params.get('name') ?? ''}
-          onChange={event => filter('name', event.target.value)} />
-        <Select aria-label="按所属集群筛选" placeholder="所属集群" allowClear showSearch optionFilterProp="label"
-          value={params.get('clusterId') ?? undefined} onChange={value => filter('clusterId', value)}
-          options={options(subscriptions.map(item => item.clusterId))} />
-        <Select aria-label="按所属租户筛选" placeholder="所属租户" allowClear showSearch optionFilterProp="label"
-          value={params.get('tenantId') ?? undefined} onChange={value => filter('tenantId', value)}
-          options={options(subscriptions.map(item => item.tenantId))} />
-        <Select aria-label="按任务类型筛选" placeholder="任务类型" allowClear showSearch optionFilterProp="label"
-          value={params.get('jobType') ?? undefined} onChange={value => filter('jobType', value)}
-          options={options(subscriptions.flatMap(item => item.jobTypes))} />
-      </div>
+    <Card className="resource-list-card" title={`定时任务 · ${filtered.length}`}>
       <Table<TimerSubscription> className="resource-list-table" rowKey="timerSubscriptionKey" size="small"
         loading={state.loading} dataSource={filtered} scroll={{x: 1540}}
         locale={{emptyText: <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="暂无符合条件的定时任务" />}}
@@ -92,14 +76,14 @@ export function TimerSubscriptionList({state}: {
         columns={[
           {title: '定时订阅 Key', dataIndex: 'timerSubscriptionKey', width: 205, fixed: 'left',
             render: key => <CopyableId id={key} maxLength={24} />},
-          {title: '任务名称', dataIndex: 'name', width: 180, render: (name, item) =>
+          {title: filterTitle('任务名称', [{key: 'name', label: '任务名称', placeholder: '输入任务名称关键词'}]), dataIndex: 'name', width: 180, render: (name, item) =>
             <Button type="link" className="p-0 max-w-full" onClick={() => setSelectedKey(item.timerSubscriptionKey)}>
               <span className="truncate">{name}</span>
             </Button>},
-          {title: '任务类型', width: 220, render: (_, item) => types(item)},
-          {title: '所属租户', dataIndex: 'tenantId', width: 140,
+          {title: filterTitle('任务类型', [{key: 'jobType', label: '任务类型', placeholder: '输入任务类型精确查询'}]), width: 220, render: (_, item) => types(item)},
+          {title: filterTitle('所属租户', [{key: 'tenantId', label: '所属租户', placeholder: '输入所属租户精确查询'}]), dataIndex: 'tenantId', width: 140,
             render: value => <SubscriptionText value={value} tone="tenant" />},
-          {title: '所属集群', dataIndex: 'clusterId', width: 130, render: value =>
+          {title: filterTitle('所属集群', [{key: 'clusterId', label: '所属集群', placeholder: '输入所属集群精确查询'}]), dataIndex: 'clusterId', width: 130, render: value =>
             <Button type="link" className="p-0" onClick={() => navigate(`/clusters/${encodeURIComponent(value)}`)}>{value}</Button>},
           {title: '定时类型', dataIndex: 'type', width: 100, render: value => <Tag>{value}</Tag>},
           {title: '定时表达式', dataIndex: 'expression', width: 220, ellipsis: {showTitle: false},
@@ -112,7 +96,12 @@ export function TimerSubscriptionList({state}: {
           </Space>},
         ]} />
     </Card>
-    <Drawer className="console-drawer" width={640} open={!!selectedKey} title="定时任务详情" onClose={() => setSelectedKey(null)}>
+    <SnapshotNote updated={state.lastUpdated}>调度时间使用 UTC；已完成或已删除的定时任务会从列表移除。</SnapshotNote>
+    <Drawer rootClassName="console-drawer" width="min(640px, 100vw)" open={!!selectedKey}
+      aria-label="定时任务详情" title="定时任务详情" onClose={() => setSelectedKey(null)} closable={false}
+      extra={<Button type="text" aria-label="关闭定时任务详情" icon={<X size={18} />} onClick={() => setSelectedKey(null)} />}
+      footer={<div className="pd-editor-footer"><Button onClick={() => setSelectedKey(null)}>关闭</Button></div>}>
+      <RequestState state={{...state, loading: false}} />
       {selected ? <Descriptions column={1} size="small">
         <Descriptions.Item label="定时订阅 Key"><CopyableId id={selected.timerSubscriptionKey} maxLength={24} /></Descriptions.Item>
         <Descriptions.Item label="名称">{selected.name}</Descriptions.Item>

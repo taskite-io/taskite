@@ -20,8 +20,8 @@
 
 import {ChangeStatus, ChangeType} from '@/shared/api/enums';
 import React, { useCallback, useState, useEffect } from 'react';
-import { Card, Tag, Button, Table, Alert, Skeleton, Empty, Row, Col } from 'antd';
-import { useParams, useNavigate, useLocation } from 'react-router-dom';
+import { Card, Tag, Button, Table, Alert, Skeleton, Empty, Row, Col, Tabs } from 'antd';
+import { useParams, useNavigate, useLocation, useSearchParams } from 'react-router-dom';
 import { ListChecks, Ban, ArrowRightLeft, ChevronDown, ChevronUp } from 'lucide-react';
 import { StatusTag, isChangeTerminal } from '@/shared/ui/StatusTag';
 import { CopyableId } from '@/shared/ui/CopyableId';
@@ -36,6 +36,7 @@ import {rememberChange} from '@/shared/api/history';
 import {PDChangeDetails} from './PDChangeDetails';
 import {BrokerChangePartitions} from './BrokerChangePartitions';
 import type { PDChangeDetail, BrokerChangeDetail } from '@/shared/api/types';
+import {ContextBanner, SnapshotNote} from '@/shared/ui/InteractionPrimitives';
 
 const POLLING_INTERVAL = 2000;
 const ORIGINAL_PLAN_COLLAPSE_THRESHOLD = 30;
@@ -68,6 +69,7 @@ const blockedReasons: Record<string, string> = {
 export const ChangeDetailPage: React.FC<{ type?: 'pd' | 'cluster' }> = ({ type }) => {
   const { changeId, clusterId } = useParams<{ changeId: string; clusterId: string }>();
   const navigate = useNavigate();
+  const [params] = useSearchParams();
   const decodedChangeId = changeId || '';
   const decodedClusterId = clusterId;
   const bootstrap = useBootstrap();
@@ -118,6 +120,11 @@ export const ChangeDetailPage: React.FC<{ type?: 'pd' | 'cluster' }> = ({ type }
     if (data) rememberChange(bootstrap.deploymentId, {scope: type === 'pd' ? 'pd' : 'cluster', clusterId: decodedClusterId, changeId: data.changeId});
   }, [data?.changeId, bootstrap.deploymentId, type, decodedClusterId]);
   const isPd = type === 'pd';
+  const returnTo = params.get('returnTo');
+  const changeListPath = returnTo?.startsWith('/changes?') ? returnTo : `/changes?${new URLSearchParams(isPd ? {tab: 'pd'} : {tab: 'broker', clusterId: decodedClusterId!})}`;
+  const relatedChangePath = (id: string) =>
+    `/changes/clusters/${encodeURIComponent(decodedClusterId!)}/${encodeURIComponent(id)}` +
+    (returnTo?.startsWith('/changes?') ? `?${new URLSearchParams({returnTo})}` : '');
   const pdData = data as PDChangeDetail | undefined;
   const brokerData = data as BrokerChangeDetail | undefined;
   const canCancel = brokerData?.cancellable === true && !change.stale && !change.error;
@@ -132,8 +139,7 @@ export const ChangeDetailPage: React.FC<{ type?: 'pd' | 'cluster' }> = ({ type }
       <PageHeader title={isPd ? 'PD 变更详情' : 'Broker 变更详情'} icon={<ListChecks size={22} />}
         subtitle={isPd ? '控制平面成员变更 · 操作计划与实时执行状态' : `集群 ${decodedClusterId} · 拓扑计划与实时执行状态`}
         badges={data && <StatusTag status={data.status} category="change" />}
-        onBack={() => navigate(isPd ? '/changes?tab=pd'
-          : `/changes?tab=broker&clusterId=${encodeURIComponent(decodedClusterId!)}`)} />
+        onBack={() => navigate(changeListPath)} actions={<Button onClick={change.refresh}>刷新</Button>}/>
 
       {change.loading && !data ? (
         <Skeleton active paragraph={{ rows: 5 }} />
@@ -163,20 +169,36 @@ export const ChangeDetailPage: React.FC<{ type?: 'pd' | 'cluster' }> = ({ type }
           {!isPd && brokerData && !isChangeTerminal(brokerData.status) && brokerData.cancellable !== true &&
             <Alert type="warning" showIcon message="暂不可取消" description={cancellationMessage(brokerData)} />}
           {isPd && pdData?.error && <Alert type="error" showIcon message={pdData.error} />}
+          {data.status === ChangeStatus.CANCELLED && <ContextBanner tone="warning"
+            title="变更已取消，已执行操作不会回滚"
+            description="原始计划和终态执行记录仍保留；取消配置追踪不意味着安全恢复链已停止。" />}
 
           {isPd && pdData && <PDChangeDetails data={pdData} />}
 
           {/* Broker: topology comparison + plans */}
           {!isPd && brokerData && (
             <>
-              <MetricStrip items={[
+              <MetricStrip separated items={[
                 { label: '当前拓扑', value: brokerData.currentTopology.length, hint: '分区' },
                 { label: '期望拓扑', value: brokerData.expectedTopology.length, tone: 'brand', hint: '分区' },
                 { label: '原始计划', value: brokerData.plannedChanges.length, hint: '操作' },
                 { label: '待执行分区', value: brokerData.pendingChanges.length, tone: 'warning' },
               ]} />
-              {/* 拓扑比较 */}
-              <Card
+              {brokerData.pendingChanges.some(partition => partition.blockedReason) && <ContextBanner tone="warning"
+                title="先定位等待原因，再核对任务订阅与集群状态"
+                description="已应用操作不等于分区已就绪。执行计划可能继续进行配置对账，原始配置目标不会被动态恢复计划覆盖。"
+                action={<>
+                  <Button size="small" onClick={() => navigate(`/subscriptions/distributions?${new URLSearchParams({clusterId: decodedClusterId!})}`)}>查看集群任务订阅</Button>
+                  <Button size="small" onClick={() => navigate(`/clusters/${encodeURIComponent(decodedClusterId!)}?tab=partitions`)}>查看集群拓扑</Button>
+                </>} />}
+              <Tabs className="detail-tabs" key={JSON.stringify([decodedClusterId, decodedChangeId])} defaultActiveKey="execution" items={[
+                {key: 'execution', label: '执行与阻塞', children: <>
+                  <BrokerChangePartitions data={brokerData} blockedReasons={blockedReasons} />
+                  {!brokerData.pendingChanges.length && !brokerData.executionHistory?.length
+                    ? <Empty description="暂无分区执行记录" image={Empty.PRESENTED_IMAGE_SIMPLE} />
+                    : <p className="wk-query-note">展开分区可查看当前操作、剩余步骤、执行代次与权限提交索引。</p>}
+                </>},
+                {key:'topology',label:'拓扑对比',children:<><Card
                 className="shadow-sm"
                 title={
                   <div className="flex items-center gap-2">
@@ -273,10 +295,8 @@ export const ChangeDetailPage: React.FC<{ type?: 'pd' | 'cluster' }> = ({ type }
                     </div>
                   </Col>
                 </Row>
-              </Card>
-
-              {/* 原始计划 */}
-              {brokerData.plannedChanges.length > 0 && (
+              </Card></>},
+                {key:'plan',label:'原始计划',children:<>{brokerData.plannedChanges.length > 0 && (
                 <Card
                   className="shadow-sm original-plan-card"
                   title={<div className="flex items-center gap-2">
@@ -308,10 +328,8 @@ export const ChangeDetailPage: React.FC<{ type?: 'pd' | 'cluster' }> = ({ type }
                     ]}
                   />}
                 </Card>
-              )}
-
-              <BrokerChangePartitions data={brokerData} blockedReasons={blockedReasons} />
-              {!!brokerData.executionHistory?.length && (
+              )}{!brokerData.plannedChanges.length&&<Empty description="无原始操作计划" image={Empty.PRESENTED_IMAGE_SIMPLE}/>}</>},
+                {key:'history',label:'执行历史',children:<>{!!brokerData.executionHistory?.length && (
                 <Card className="shadow-sm" title={<span className="text-sm font-semibold">执行历史</span>}>
                   <p className="text-xs text-[hsl(var(--muted-foreground))] mb-3">
                     被替代的计划保留原始目标；当前恢复完成后，集群变更仍需满足期望拓扑。
@@ -321,10 +339,10 @@ export const ChangeDetailPage: React.FC<{ type?: 'pd' | 'cluster' }> = ({ type }
                     expandable={{expandedRowRender: row => <div className="text-xs space-y-2">
                       <p>原始计划：<CopyableId id={row.rootChangeId || row.changeId || '—'} maxLength={40} /></p>
                       {row.supersedes && <p>替代前序：<Button type="link" size="small" onClick={() =>
-                        navigate(`/changes/clusters/${encodeURIComponent(decodedClusterId!)}/${encodeURIComponent(row.supersedes!)}`)}>
+                        navigate(relatedChangePath(row.supersedes!))}>
                         {row.supersedes}</Button></p>}
                       {row.supersededBy && <p>后继计划：<Button type="link" size="small" onClick={() =>
-                        navigate(`/changes/clusters/${encodeURIComponent(decodedClusterId!)}/${encodeURIComponent(row.supersededBy!)}`)}>
+                        navigate(relatedChangePath(row.supersededBy!))}>
                         {row.supersededBy}</Button></p>}
                       <p>权限提交索引：{row.authorityIndex || '0'}</p>
                       <p>等待开始：{row.blockedSince || '—'}</p>
@@ -338,7 +356,11 @@ export const ChangeDetailPage: React.FC<{ type?: 'pd' | 'cluster' }> = ({ type }
                       {title: '等待原因', dataIndex: 'blockedReason', render: (reason: string) => blockedReasons[reason] || reason || '—'},
                     ]} />
                 </Card>
-              )}
+              )}{!brokerData.executionHistory?.length&&<Empty description="暂无被替代或终止的分区执行记录" image={Empty.PRESENTED_IMAGE_SIMPLE}/>}</>},
+              ]}/>
+              {isChangeTerminal(data.status)
+                ? <div className="wk-snapshot">变更已进入终态，已停止自动轮询。仍可手动刷新核对。</div>
+                : <SnapshotNote updated={change.lastUpdated} interval={2}>分区完成以状态和就绪确认共同判断。</SnapshotNote>}
             </>
           )}
         </div>
@@ -347,8 +369,7 @@ export const ChangeDetailPage: React.FC<{ type?: 'pd' | 'cluster' }> = ({ type }
           <p className="text-xs text-[hsl(var(--muted-foreground))] mt-2">
             指定 changeId 可能不存在或已过保留期
           </p>
-          <Button size="small" onClick={() => navigate(isPd ? '/changes?tab=pd'
-            : `/changes?tab=broker&clusterId=${encodeURIComponent(decodedClusterId!)}`)}>返回变更追踪</Button>
+          <Button size="small" onClick={() => navigate(changeListPath)}>返回变更追踪</Button>
         </Empty>
       ) : <p>记录未找到或读取失败，不能据此判断操作完成。</p>}
 

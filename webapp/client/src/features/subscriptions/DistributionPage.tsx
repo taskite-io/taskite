@@ -17,7 +17,7 @@
 
 import {DistributionStatus} from '@/shared/api/enums';
 import React, { useState, useCallback, useEffect } from 'react';
-import { Button, Descriptions, Tag, Empty, Skeleton, Alert, Progress, App } from 'antd';
+import { Button, Descriptions, Tag, Empty, Skeleton, Alert, Progress, App, Tabs } from 'antd';
 import { useParams, useNavigate, useSearchParams } from 'react-router-dom';
 import { Route, RefreshCw, CheckCircle2, Info } from 'lucide-react';
 import { CopyableId } from '@/shared/ui/CopyableId';
@@ -31,6 +31,7 @@ import type { DistributionDetail, JobSubscriptionRedistributionAccepted } from '
 import {SubscriptionText} from './SubscriptionText';
 import {copyText} from '@/shared/lib/clipboard';
 import {useBootstrap} from '@/shared/ui/ConsoleBootstrap';
+import {ContextBanner, SnapshotNote} from '@/shared/ui/InteractionPrimitives';
 import {rememberChange} from '@/shared/api/history';
 
 export const DistributionPage: React.FC<{change?: boolean}> = ({change = false}) => {
@@ -40,6 +41,8 @@ export const DistributionPage: React.FC<{change?: boolean}> = ({change = false})
   const [params] = useSearchParams();
   const {message} = App.useApp();
   const {deploymentId} = useBootstrap();
+  const [lastAcceptance, setLastAcceptance] = useState<JobSubscriptionRedistributionAccepted | null>(null);
+  useEffect(() => setLastAcceptance(null), [decodedKey]);
   const [confirmation, setConfirmation] = useState<DistributionDetail | null>(null);
   const state = usePolling(useCallback((signal: AbortSignal) => apiClient.get<DistributionDetail>(`/broker/job-subscriptions/${encodeURIComponent(decodedKey)}`, signal), [decodedKey]), {
     interval: 3000, enabled: !!decodedKey,
@@ -59,6 +62,8 @@ export const DistributionPage: React.FC<{change?: boolean}> = ({change = false})
     ? requestedCluster : detail?.clusterId;
   const backParams = new URLSearchParams(params);
   backParams.delete('assetClusterId');
+  backParams.delete('returnTo');
+  const returnTo = params.get('returnTo');
   const subscriptionContent = detail?.subscription ? JSON.stringify(detail.subscription, null, 2) : '';
   const canRedistribute = !change && detail?.valueType === 'JOB_SUBSCRIPTION' &&
     [DistributionStatus.COMPLETED, DistributionStatus.DISTRIBUTING].includes(detail.status) && detail.targets.length > 0 && !state.stale && !state.error;
@@ -69,6 +74,7 @@ export const DistributionPage: React.FC<{change?: boolean}> = ({change = false})
         `/broker/job-subscriptions/${encodeURIComponent(decodedKey)}/redistribute`,
         {expectedGeneration: confirmation.generation});
       setConfirmation(null);
+      setLastAcceptance(accepted);
       message.success(`已受理重新下发 · 第 ${accepted.generation} 轮，请查看分区确认进度`);
     } catch (error) {
       if (error instanceof ApiError && error.outcomeUnknown) {
@@ -86,12 +92,15 @@ export const DistributionPage: React.FC<{change?: boolean}> = ({change = false})
       <PageHeader title={isDeletion ? '删除任务订阅' : change ? '创建任务订阅' : '任务订阅详情'} icon={<Route size={22} />}
         subtitle={detail?.name || `分发 Key · ${decodedKey}`}
         badges={detail && <StatusTag status={detail.status} />}
-        onBack={() => navigate(change || isDeletion ? '/changes?tab=subscription'
+        onBack={() => navigate(change || isDeletion ? (returnTo?.startsWith('/changes?') ? returnTo : '/changes?tab=subscription')
           : `/subscriptions/distributions${backParams.size ? `?${backParams}` : ''}`)}
         actions={<><Button aria-label="刷新" onClick={state.refresh}>刷新</Button>
           {!isDeletion && !change && <Button type="primary" icon={<RefreshCw size={14} />} disabled={!canRedistribute}
             onClick={() => setConfirmation(detail)}>重新下发</Button>}</>} />
       <RequestState state={{...state, loading: false}} />
+      {lastAcceptance && <div role="status" aria-label="重新下发已受理"><ContextBanner tone="success"
+        title={`已受理重新下发 · 第 ${lastAcceptance.generation} 轮`}
+        description="请继续查看各目标的分区确认，所有期望分区完成 ACK 后才算分发完成。" /></div>}
       {detail && !isDeletion && [DistributionStatus.DELETING, DistributionStatus.DELETED].includes(detail.status) &&
         <Alert className="distribution-notice" type="info" showIcon icon={<Info size={16} />}
           message="该任务订阅已删除或正在删除，以下为创建分发记录。"
@@ -108,55 +117,22 @@ export const DistributionPage: React.FC<{change?: boolean}> = ({change = false})
       ) : detail ? (
         <div className="space-y-4">
           {/* 基本信息 */}
-          <MetricStrip items={[
+          <MetricStrip separated items={[
             { label: '目标集群', value: detail.targets.length, tone: 'brand' },
-            { label: '已完成目标', value: detail.targets.filter((target) => target.status === DistributionStatus.COMPLETED).length, tone: 'success' },
+            { label: '已完成目标', value: detail.targets.filter((target) => target.status === DistributionStatus.COMPLETED && target.expectedPartitions > 0 && target.acknowledgedPartitions === target.expectedPartitions && !target.pendingPartitions.length).length, tone: 'success' },
             { label: '已确认分区', value: detail.targets.reduce((sum, target) => sum + target.acknowledgedPartitions, 0) },
             { label: '待确认分区', value: detail.targets.reduce((sum, target) => sum + target.pendingPartitions.length, 0), tone: 'warning' },
           ]} />
-          <DetailSection title="任务订阅信息" className="resource-information">
-            <Descriptions size="small" column={{ xs: 1, sm: 1, md: 2, xl: 3 }} layout="horizontal">
-              <Descriptions.Item label={isDeletion ? '变更 Key' : '分发 Key'}>
-                <CopyableId id={detail.distributionKey} maxLength={30} />
-              </Descriptions.Item>
-              {isDeletion && detail.subscriptionKey && <Descriptions.Item label="原任务订阅">
-                <CopyableId id={detail.subscriptionKey} maxLength={30}
-                  to={`/subscriptions/distributions/${encodeURIComponent(detail.subscriptionKey)}`} />
-              </Descriptions.Item>}
-              <Descriptions.Item label="状态">
-                <StatusTag status={detail.status} />
-              </Descriptions.Item>
-              <Descriptions.Item label="所属集群">
-                <Button type="link" className="resource-cluster-link p-0" title={assetClusterId}
-                  onClick={() => navigate(`/clusters/${encodeURIComponent(assetClusterId!)}`)}><span className="truncate">{assetClusterId}</span></Button>
-              </Descriptions.Item>
-              <Descriptions.Item label="订阅来源">
-                <Tag className="resource-pill">
-                  {assetClusterId === detail.sourceClusterId ? '创建' : 'Mirror'}
-                </Tag>
-              </Descriptions.Item>
-              <Descriptions.Item label="源集群"><SubscriptionText value={detail.sourceClusterId} /></Descriptions.Item>
-              <Descriptions.Item label="任务订阅类型">
-                <Tag className="resource-pill">普通任务订阅</Tag>
-              </Descriptions.Item>
-              <Descriptions.Item label="任务订阅名称"><SubscriptionText value={detail.name} /></Descriptions.Item>
-              <Descriptions.Item label="任务类型">
-                <SubscriptionText value={detail.jobType} tone="job" />
-              </Descriptions.Item>
-              <Descriptions.Item label="租户"><SubscriptionText value={detail.tenantId} tone="tenant" /></Descriptions.Item>
-              <Descriptions.Item label="分发轮次"><CopyableId id={detail.generation} /></Descriptions.Item>
-              {!isDeletion && <Descriptions.Item label="最近重新下发">
-                {detail.lastRedistributedAt === '0' ? '尚未重新下发' : new Date(Number(detail.lastRedistributedAt)).toLocaleString()}
-              </Descriptions.Item>}
-            </Descriptions>
-          </DetailSection>
-
+          <ContextBanner title={`${assetClusterId} · ${assetClusterId === detail.sourceClusterId ? '原生订阅' : 'Mirror 订阅'} · 第 ${detail.generation} 轮分发`}
+            description="各目标独立确认分区 ACK；请求受理或 Mirror 关系存在，都不等于订阅已就绪。" />
+          <Tabs className="detail-tabs" key={decodedKey} defaultActiveKey="progress" items={[
+            {key: 'progress', label: '分发进度', children: <>
           {/* 目标 ACK */}
           <DetailSection title={`${isDeletion ? '删除确认状态' : '目标确认状态'} · ${detail.targets.length}`}
             description={isDeletion ? '每个目标集群独立记录删除命令的分区 ACK 与待确认分区'
               : '每个目标集群独立记录创建分发的分区 ACK 与待确认分区'}>
             {detail.targets.length > 0 ? (
-              <div className="space-y-4">
+              <div className="distribution-target-list">
                 {detail.targets.map((t) => {
                   const inconsistent = t.acknowledgedPartitions > t.expectedPartitions || t.acknowledgedPartitions + t.pendingPartitions.length !== t.expectedPartitions;
                   const pct = t.expectedPartitions > 0
@@ -167,7 +143,7 @@ export const DistributionPage: React.FC<{change?: boolean}> = ({change = false})
                   return (
                     <div
                       key={t.clusterId}
-                      className="distribution-target"
+                      className={`distribution-target ${t.clusterId === assetClusterId ? 'wk-target-selected' : ''}`}
                     >
                       <div className="distribution-target-header">
                         <div className="distribution-target-labels">
@@ -217,6 +193,45 @@ export const DistributionPage: React.FC<{change?: boolean}> = ({change = false})
               <Empty description="无目标集群" image={Empty.PRESENTED_IMAGE_SIMPLE} />
             )}
           </DetailSection>
+            </>},
+            {key: 'source', label: '订阅信息与原文', children: <div className="space-y-4">
+          <DetailSection title="任务订阅信息" className="resource-information">
+            <Descriptions size="small" column={{ xs: 1, sm: 1, md: 2, xl: 3 }} layout="horizontal">
+              <Descriptions.Item label={isDeletion ? '变更 Key' : '分发 Key'}>
+                <CopyableId id={detail.distributionKey} maxLength={30} />
+              </Descriptions.Item>
+              {isDeletion && detail.subscriptionKey && <Descriptions.Item label="原任务订阅">
+                <CopyableId id={detail.subscriptionKey} maxLength={30}
+                  to={`/subscriptions/distributions/${encodeURIComponent(detail.subscriptionKey)}`} />
+              </Descriptions.Item>}
+              <Descriptions.Item label="状态">
+                <StatusTag status={detail.status} />
+              </Descriptions.Item>
+              <Descriptions.Item label="所属集群">
+                <Button type="link" className="resource-cluster-link p-0" title={assetClusterId}
+                  onClick={() => navigate(`/clusters/${encodeURIComponent(assetClusterId!)}`)}><span className="truncate">{assetClusterId}</span></Button>
+              </Descriptions.Item>
+              <Descriptions.Item label="订阅来源">
+                <Tag className="resource-pill">
+                  {assetClusterId === detail.sourceClusterId ? '创建' : 'Mirror'}
+                </Tag>
+              </Descriptions.Item>
+              <Descriptions.Item label="源集群"><SubscriptionText value={detail.sourceClusterId} /></Descriptions.Item>
+              <Descriptions.Item label="任务订阅类型">
+                <Tag className="resource-pill">普通任务订阅</Tag>
+              </Descriptions.Item>
+              <Descriptions.Item label="任务订阅名称"><SubscriptionText value={detail.name} /></Descriptions.Item>
+              <Descriptions.Item label="任务类型">
+                <SubscriptionText value={detail.jobType} tone="job" />
+              </Descriptions.Item>
+              <Descriptions.Item label="租户"><SubscriptionText value={detail.tenantId} tone="tenant" /></Descriptions.Item>
+              <Descriptions.Item label="分发轮次"><CopyableId id={detail.generation} /></Descriptions.Item>
+              {!isDeletion && <Descriptions.Item label="最近重新下发">
+                {detail.lastRedistributedAt === '0' ? '尚未重新下发' : new Date(Number(detail.lastRedistributedAt)).toLocaleString()}
+              </Descriptions.Item>}
+            </Descriptions>
+          </DetailSection>
+
           <DetailSection title="任务订阅原文" description="任务订阅创建参数"
             extra={subscriptionContent && <Button size="small" onClick={async () => {
               try { await copyText(subscriptionContent!); message.success('已复制任务订阅原文'); }
@@ -226,6 +241,9 @@ export const DistributionPage: React.FC<{change?: boolean}> = ({change = false})
               style={{overflow: 'auto', maxHeight: 480, whiteSpace: 'pre'}}>{subscriptionContent}</pre>
               : <Empty description="无任务订阅原文" image={Empty.PRESENTED_IMAGE_SIMPLE} />}
           </DetailSection>
+            </div>},
+          ]} />
+          <SnapshotNote updated={state.lastUpdated} interval={3}>分发 Key · {detail.distributionKey}</SnapshotNote>
         </div>
       ) : (
         !state.error && <Empty description="未找到任务订阅" image={Empty.PRESENTED_IMAGE_SIMPLE} />

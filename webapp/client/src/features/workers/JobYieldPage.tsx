@@ -11,11 +11,10 @@
  * use. Other commercial use requires a separate written license. The Software is
  * provided "AS IS", without warranties or conditions of any kind.
  */
-import React, {useCallback} from 'react';
-import {Alert, Button, Card, Descriptions, Empty, Input, Progress, Table, Tag, Tooltip} from 'antd';
-import type {ColumnType} from 'antd/es/table';
+import React, {useCallback, useState} from 'react';
+import {Alert, Button, Card, Descriptions, Empty, Progress, Table, Tag, Tooltip} from 'antd';
 import {useNavigate, useParams, useSearchParams} from 'react-router-dom';
-import {Filter, RotateCcw} from 'lucide-react';
+import {RotateCcw} from 'lucide-react';
 import {JobYieldReason, JobYieldStatus} from '@/shared/api/enums';
 import type {Int64String, JobYield, JobYieldResponse} from '@/shared/api/types';
 import {apiClient} from '@/shared/api/client';
@@ -24,6 +23,8 @@ import {CopyableId} from '@/shared/ui/CopyableId';
 import {PageHeader, DetailSection, MetricStrip} from '@/shared/ui/DetailPrimitives';
 import {RequestState} from '@/shared/ui/RequestState';
 import {formatDateTime} from '@/shared/lib/format';
+import {Capacity, ContextBanner, ReturnContext, SnapshotNote} from '@/shared/ui/InteractionPrimitives';
+import {columnFilterTitles} from '@/shared/ui/ColumnFilters';
 
 const reasons: Record<JobYieldReason, string> = {
   [JobYieldReason.WORKER_LEASE_EXPIRED]: '租约到期',
@@ -50,6 +51,7 @@ const filterKeys = ['cluster', 'tenant', 'workerId', 'workerLeaseToken'] as cons
 export const JobYieldListPage: React.FC = () => {
   const navigate = useNavigate();
   const [params, setParams] = useSearchParams();
+  const [pagination, setPagination] = useState({current: 1, pageSize: 20});
   const query = new URLSearchParams();
   filterKeys.forEach(key => {const value = params.get(key); if (value) query.set(key, value);});
   const queryString = query.toString();
@@ -59,38 +61,14 @@ export const JobYieldListPage: React.FC = () => {
   const state = usePolling(useCallback(signal => apiClient.get<JobYieldResponse>(
     `/workers/yields${queryString ? `?${queryString}` : ''}`, signal), [queryString]),
     {interval: 5000, enabled: true, cacheKey: JSON.stringify(['job-yields', queryString])});
-  const columnFilter = (key: typeof filterKeys[number], label: string): Pick<ColumnType<JobYield>, 'filteredValue' | 'filterIcon' | 'filterDropdown'> => {
-    const apply = (value: string) => {
-      const next = new URLSearchParams(params);
-      if (value.trim()) next.set(key, value.trim());
-      else next.delete(key);
-      setParams(next);
-    };
-    return {
-      filteredValue: params.get(key) ? [params.get(key)!] : null,
-      filterIcon: filtered => <Filter size={13} aria-label={`按${label}筛选`} style={{color: filtered ? 'hsl(var(--primary))' : undefined}}/>,
-      filterDropdown: ({selectedKeys, setSelectedKeys, confirm}) => {
-        const value = String(selectedKeys[0] ?? '');
-        const invalid = key === 'workerLeaseToken' && !!value.trim() && !/^[1-9]\d*$/.test(value.trim());
-        const submit = () => {if (!invalid) {apply(value); confirm();}};
-        return <div className="worker-column-filter" role="group" aria-label={`${label}筛选`}>
-          <Input autoFocus aria-label={`按${label}筛选`} placeholder={`输入${label}精确查询`}
-            value={value} status={invalid ? 'error' : undefined} aria-invalid={invalid}
-            onChange={e => setSelectedKeys(e.target.value ? [e.target.value] : [])}
-            onPressEnter={submit}/>
-          {invalid && <div role="alert" className="text-xs text-[hsl(var(--destructive))]">请输入正整数 Token</div>}
-          <div className="worker-column-filter-actions">
-            <Button size="small" aria-label="重置" onClick={() => {setSelectedKeys([]); apply(''); confirm();}}>重置</Button>
-            <Button size="small" type="primary" aria-label="筛选" onClick={submit}>筛选</Button>
-          </div>
-        </div>;
-      },
-    };
-  };
+  const filterTitle = columnFilterTitles(params, next => {
+    setPagination(p => ({...p, current: 1}));
+    setParams(next);
+  });
   return <div className="space-y-6">
     <PageHeader title="任务释放记录" icon={<RotateCcw size={22}/>}
       subtitle="跟踪 Worker 会话结束后，任务恢复为可领取状态的进度与分区确认"
-      onBack={() => navigate('/workers')}
+      onBack={() => navigate(params.get('returnTo')?.startsWith('/workers?') ? params.get('returnTo')! : '/workers')}
       actions={<Button onClick={state.refresh}>刷新</Button>}/>
     <RequestState state={{...state, loading: false}}/>
     <MetricStrip items={[
@@ -98,36 +76,33 @@ export const JobYieldListPage: React.FC = () => {
       {label: '等待释放', value: state.data?.yields.filter(plan => plan.status === JobYieldStatus.PENDING).length ?? '—', tone: 'warning'},
       {label: '已完成', value: state.data?.yields.filter(plan => plan.status === JobYieldStatus.COMPLETED).length ?? '—', tone: 'success'},
     ]}/>
-    <p className="text-xs text-[hsl(var(--muted-foreground))]">最多展示最近 200 条匹配记录，可在表头筛选。已释放任务可由其他 Worker 重新领取；Worker 离线保留期结束后，释放记录随注册记录一并删除。</p>
-    <Card><Table<JobYield> rowKey="yieldId" size="small" tableLayout="fixed" scroll={{x: 1545}}
-      loading={state.loading} dataSource={state.data?.yields ?? []}
-      locale={{filterConfirm: '筛选', filterReset: '重置', emptyText: <Empty description="暂无匹配的任务释放记录" image={Empty.PRESENTED_IMAGE_SIMPLE}/>}}
-      pagination={{pageSize: 20, showSizeChanger: true}}
-      onChange={(_, filters) => {
-        const values = (filters.status ?? []).map(String);
-        if (values.length === selectedStatuses.length && values.every((value, index) => value === selectedStatuses[index])) return;
-        const next = new URLSearchParams(params);
-        next.delete('status');
-        values.forEach(value => next.append('status', value));
-        setParams(next);
-      }}
+    <ReturnContext params={params}/>
+    <ContextBanner dismissKey="job-yield-guide" title="释放完成后，任务可由其他 Worker 重新领取"
+      description="这里跟踪的是指定租约会话的释放进度，不是业务任务重试。最多展示最近 200 条匹配记录；离线保留期结束后随注册记录一并删除。" />
+    <Card>
+      <Table<JobYield> rowKey="yieldId" size="small" tableLayout="fixed" scroll={{x: 1208}}
+      loading={state.loading} dataSource={(state.data?.yields ?? []).filter(y=>!selectedStatuses.length||selectedStatuses.some(status=>status===y.status))}
+      locale={{emptyText: <Empty description={queryString || selectedStatuses.length ? '暂无匹配的任务释放记录，可在表头重置筛选' : '暂无任务释放记录'} image={Empty.PRESENTED_IMAGE_SIMPLE}/>}}
+      pagination={{...pagination, onChange: (current, pageSize) => setPagination({current, pageSize}), showSizeChanger: true}}
       columns={[
-        {title: 'Yield ID', dataIndex: 'yieldId', width: 165, render: (id: string) => <CopyableId id={id} to={`/workers/yields/${encodeURIComponent(id)}${navigationQuery ? `?${navigationQuery}` : ''}`}/>},
-        {title: 'Worker', dataIndex: 'workerName', width: 140, render: text},
-        {title: 'Worker ID', dataIndex: 'workerId', width: 160, ...columnFilter('workerId', 'Worker ID'), render: id => <CopyableId id={id} maxLength={16}/>},
-        {title: 'Token', dataIndex: 'workerLeaseToken', width: 160, ...columnFilter('workerLeaseToken', 'Token'), render: (token: string) => <CopyableId id={token} maxLength={18}/>},
-        {title: '集群', dataIndex: 'clusterId', width: 130, ...columnFilter('cluster', '集群'), render: text},
-        {title: '租户', dataIndex: 'tenantId', width: 120, ...columnFilter('tenant', '租户'), render: text},
-        {title: 'Job Type', dataIndex: 'jobType', width: 140, render: text},
-        {title: '原因', dataIndex: 'reason', width: 90, render: reason => reasons[reason as JobYieldReason] ?? reason},
-        {title: '状态', dataIndex: 'status', width: 100, filters: Object.entries(statuses).filter(([value]) => value !== JobYieldStatus.RETIRED).map(([value, info]) => ({text: info.label, value})),
-          filteredValue: selectedStatuses.length ? selectedStatuses : null,
-          filterIcon: filtered => <Filter size={13} aria-label="按状态筛选" style={{color: filtered ? 'hsl(var(--primary))' : undefined}}/>,
-          onFilter: (value, row) => row.status === value, render: status => <YieldStatus status={status}/>},
-        {title: '分区确认', width: 90, render: (_, row) => `${row.acknowledgedPartitions}/${row.totalPartitions}`},
-        {title: '已释放', dataIndex: 'releasedJobCount', width: 90},
-        {title: '退出时间', dataIndex: 'createdAtEpochMillis', width: 160, render: timestamp},
+        {title:filterTitle('Worker / 会话', [
+          {key:'workerId',label:'Worker ID',placeholder:'输入完整 Worker ID'},
+          {key:'workerLeaseToken',label:'租约 Token',placeholder:'输入完整正整数 Token',inputMode:'numeric',
+            validate:value => /^[1-9]\d*$/.test(value) ? undefined : '请输入正整数 Token'},
+        ]),key:'worker',width:230,render:(_,row)=><div className="wk-two-lines"><strong>{row.workerName}</strong><small title={row.workerId}>{row.workerId}</small><small><CopyableId id={row.workerLeaseToken} maxLength={22}/></small></div>},
+        {title:filterTitle('集群 / 租户', [{key:'cluster',label:'所属集群',placeholder:'输入集群精确查询'},{key:'tenant',label:'所属租户',placeholder:'输入租户精确查询'}]),key:'scope',width:120,render:(_,row)=><div className="wk-two-lines"><span>{row.clusterId}</span><small>{row.tenantId}</small></div>},
+        {title:'退出原因',dataIndex:'reason',width:95,render:reason=>reasons[reason as JobYieldReason]??reason},
+        {title:filterTitle('释放状态', [{key:'status',label:'释放状态',type:'multiple',options:[
+          {value:JobYieldStatus.PENDING,label:statuses[JobYieldStatus.PENDING].label},
+          {value:JobYieldStatus.COMPLETED,label:statuses[JobYieldStatus.COMPLETED].label},
+        ]}]),dataIndex:'status',width:105,render:status=><YieldStatus status={status}/>},
+        {title:'分区确认',width:120,render:(_,row)=><Capacity active={row.acknowledgedPartitions} total={row.totalPartitions}/>},
+        {title:'已释放任务',dataIndex:'releasedJobCount',width:95},
+        {title:'退出时间',dataIndex:'createdAtEpochMillis',width:165,render:timestamp},
+        {title:'释放 ID',dataIndex:'yieldId',width:168,render:(id:string)=><CopyableId id={id} to={`/workers/yields/${encodeURIComponent(id)}${navigationQuery?`?${navigationQuery}`:''}`}/>},
+        {title:'操作',width:120,fixed:'right',render:(_,row)=><Button type="link" className="p-0" onClick={()=>navigate(`/workers/yields/${encodeURIComponent(row.yieldId)}${navigationQuery?`?${navigationQuery}`:''}`)}>分区确认详情</Button>},
       ]}/></Card>
+    <SnapshotNote updated={state.lastUpdated}>记录以完整 Worker ID 和租约 Token 精确关联。</SnapshotNote>
   </div>;
 };
 
@@ -172,16 +147,20 @@ export const JobYieldDetailPage: React.FC = () => {
       </DetailSection>
       <DetailSection title="目标分区确认" description="每个分区在会话封禁与任务释放完成后确认">
         <Progress percent={plan.totalPartitions ? Math.round(plan.acknowledgedPartitions * 100 / plan.totalPartitions) : 100} size="small"/>
-        <Table rowKey="partitionId" size="small" tableLayout="fixed" scroll={{x: 1030}} dataSource={plan.partitions} pagination={{pageSize: 20}}
+        <Table rowKey="partitionId" size="small" tableLayout="fixed" scroll={{x: 820}} dataSource={[...plan.partitions].sort((a,b)=>Number(b.status===JobYieldStatus.PENDING)-Number(a.status===JobYieldStatus.PENDING)||a.partitionId-b.partitionId)} pagination={{pageSize: 20}}
+          expandable={{expandedRowRender:target=><Descriptions size="small" column={2}>
+            <Descriptions.Item label="最后尝试">{timestamp(target.lastAttemptAtEpochMillis)}</Descriptions.Item>
+            <Descriptions.Item label="确认时间">{timestamp(target.acknowledgedAtEpochMillis)}</Descriptions.Item>
+            <Descriptions.Item label="暂停原因">{target.pauseReason||'—'}</Descriptions.Item>
+            <Descriptions.Item label="最近错误">{target.lastError||'—'}</Descriptions.Item>
+          </Descriptions>}}
           columns={[
-            {title: 'Partition', dataIndex: 'partitionId', width: 90},
+            {title: '分区', dataIndex: 'partitionId', width: 75},
             {title: '状态', dataIndex: 'status', width: 100, render: status => <YieldStatus status={status}/>},
-            {title: '已释放', dataIndex: 'releasedJobCount', width: 90},
+            {title: '等待原因 / 最近错误', width: 240, render: (_, target) => (target.pauseReason||target.lastError)?<div className="wk-two-lines"><span>{({BROKER_UNAVAILABLE:'Broker 暂不可达',FEATURE_DISABLED:'任务释放功能未启用'} as Record<string,string>)[target.pauseReason || target.lastError]||target.pauseReason||target.lastError}</span><small>{text(target.pauseReason || target.lastError)}</small></div>:'—'},
+            {title: '已释放任务', dataIndex: 'releasedJobCount', width: 110},
             {title: '尝试次数', dataIndex: 'attempts', width: 90},
-            {title: '最后尝试', dataIndex: 'lastAttemptAtEpochMillis', width: 170, render: timestamp},
-            {title: '下次重试', width: 170, render: (_, target) => target.status === JobYieldStatus.PENDING ? timestamp(target.nextAttemptAtEpochMillis) : '—'},
-            {title: '确认时间', dataIndex: 'acknowledgedAtEpochMillis', width: 170, render: timestamp},
-            {title: '等待原因 / 最近错误', width: 170, render: (_, target) => text(target.pauseReason || target.lastError)},
+            {title: '下次自动尝试', width: 175, render: (_, target) => target.status === JobYieldStatus.PENDING ? timestamp(target.nextAttemptAtEpochMillis) : '—'},
           ]}/>
       </DetailSection>
     </>}

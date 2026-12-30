@@ -12,8 +12,8 @@
  * provided "AS IS", without warranties or conditions of any kind.
  */
 import React, {useCallback, useRef, useState} from 'react';
-import {Alert, Form, Input, InputNumber, Modal, Select} from 'antd';
-import {Braces, Clock, FileCode2, Layers3} from 'lucide-react';
+import {Alert, Button, Drawer, Form, Input, InputNumber, Select} from 'antd';
+import {Braces, Clock, FileCode2, Layers3, X} from 'lucide-react';
 import {apiClient, ApiError} from '@/shared/api/client';
 import {DistributionStatus} from '@/shared/api/enums';
 import type {
@@ -100,17 +100,22 @@ export function CreateSubscriptionModal({kind, initialClusterId, initialTenantId
     } finally { inFlight.current = false; setSubmitting(false); }
   };
 
-  return <Modal className="console-modal subscription-create-modal" width={980} centered open
+  const close = () => {if (!inFlight.current) onClose();};
+  return <Drawer rootClassName="console-drawer subscription-create-drawer" width="min(620px, 100vw)" open
+    aria-label={`创建${timer ? '定时' : '任务'}订阅`}
     title={<div className="subscription-create-title"><span className="object-icon">
       {timer ? <Clock size={22} /> : <FileCode2 size={22} />}
     </span><div><span>创建{timer ? '定时' : '任务'}订阅</span>
       <p>{timer ? '设置触发计划，每次触发为所选任务类型创建 Job。'
         : '设置任务模板，创建后可查看各分区的分发进度。'}</p>
     </div></div>}
-    onCancel={() => {if (!inFlight.current) onClose();}}
-    onOk={() => form.submit()} confirmLoading={submitting}
-    okText="创建" cancelText="取消"
-    okButtonProps={{'aria-label': '创建', disabled: unavailable || !validCluster || unknownOutcome || (timer && !jobTypes.length)}}>
+    onClose={close} closable={false} maskClosable={!submitting} keyboard={!submitting}
+    extra={<Button type="text" aria-label="关闭创建抽屉" disabled={submitting} icon={<X size={18} />} onClick={close} />}
+    footer={<div className="pd-editor-footer">
+      <Button disabled={submitting} onClick={close}>取消</Button>
+      <Button type="primary" aria-label="创建" loading={submitting} onClick={() => form.submit()}
+        disabled={unavailable || !validCluster || unknownOutcome || (timer && !jobTypes.length)}>创建</Button>
+    </div>}>
       <MutationError error={error} />
       <RequestState state={clusterState} />
       {timer && <RequestState state={subscriptionState} />}
@@ -193,5 +198,5 @@ export function CreateSubscriptionModal({kind, initialClusterId, initialTenantId
           </Form.Item>
         </div>
       </Form>
-  </Modal>;
+  </Drawer>;
 }

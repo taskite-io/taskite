@@ -61,8 +61,8 @@ export interface MetricItem {
   tone?: 'brand' | 'info' | 'success' | 'warning';
 }
 
-export const MetricStrip: React.FC<{ items: MetricItem[] }> = ({ items }) => (
-  <div className="metric-strip" style={{ '--metric-count': items.length } as React.CSSProperties}>
+export const MetricStrip: React.FC<{ items: MetricItem[]; separated?: boolean }> = ({ items, separated }) => (
+  <div className={separated ? 'metric-strip metric-strip-separated' : 'metric-strip'} style={{ '--metric-count': items.length } as React.CSSProperties}>
     {items.map((item) => <div className={`metric-item ${item.tone ? `metric-${item.tone}` : ''}`} key={item.label}>
       <div className="metric-label">{item.label}</div>
       <div className="metric-value">{item.value}</div>

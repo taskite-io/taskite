@@ -120,7 +120,7 @@ export function BrokerChangePartitions({data, blockedReasons}: {
 
   return <Card className="shadow-sm partition-execution-card"
     title={<div className="partition-execution-title">
-      <span className="text-sm font-semibold">待执行分区</span>
+      <span className="text-sm font-semibold">分区执行与确认</span>
       <span className="partition-execution-note">共 {rows.length} 个分区</span>
     </div>}>
     <Table
@@ -137,11 +137,11 @@ export function BrokerChangePartitions({data, blockedReasons}: {
         {title: '操作进度', width: 230, render: (_, row) => {
           const completed = completedCount(row);
           return <div className="partition-progress">
-            <div><span>已完成 <strong>{completed}</strong> / {row.operationCount}</span>
+            <div><span>已应用 <strong>{completed}</strong> / {row.operationCount}</span>
               <span className="partition-execution-note">剩余 {row.operationCount - completed}</span></div>
             <Progress percent={row.operationCount ? Math.round(completed / row.operationCount * 100) : 0}
               showInfo={false} size="small"
-              strokeColor="hsl(var(--success))" trailColor="hsl(var(--border))" />
+              strokeColor="hsl(var(--primary))" trailColor="hsl(var(--border))" />
           </div>;
         }},
         {title: '当前 / 下一步', width: 240, render: (_, row) =>
@@ -153,8 +153,11 @@ export function BrokerChangePartitions({data, blockedReasons}: {
             </div> : <span className="partition-execution-note">
               {completedCount(row) === row.operationCount && !isChangeTerminal(row.status) ? '等待分区就绪' : '—'}
             </span>},
-        {title: '截止时间', dataIndex: 'deadline', width: 220,
-          render: (value: string) => <span className="partition-execution-note">{value || '—'}</span>},
+        {title: '等待原因', width: 250, render: (_, row) => <div className="wk-two-lines">
+          <span>{row.blockedReason ? blockedReasons[row.blockedReason] || row.blockedReason : '—'}</span>
+          {row.blockedReason && blockedReasons[row.blockedReason] && <small>{row.blockedReason}</small>}
+          {row.deadline && <small>截止时间 · {row.deadline}</small>}
+        </div>},
       ]}
     />
   </Card>;

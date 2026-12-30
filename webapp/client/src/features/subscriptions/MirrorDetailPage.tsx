@@ -17,9 +17,9 @@
  */
 
 import {JobSubscriptionCreationType} from '@/shared/api/enums';
-import React, { useCallback } from 'react';
+import React, { useCallback, useState } from 'react';
 import { Descriptions, Tag, Button, Empty } from 'antd';
-import { useParams, useNavigate } from 'react-router-dom';
+import { useParams, useNavigate, useSearchParams, useLocation, useNavigationType } from 'react-router-dom';
 import { HardDrive, ArrowRight, Server } from 'lucide-react';
 import { CopyableId } from '@/shared/ui/CopyableId';
 import { StatusTag } from '@/shared/ui/StatusTag';
@@ -28,10 +28,18 @@ import { usePolling } from '@/shared/hooks/usePolling';
 import { apiClient } from '@/shared/api/client';
 import { RequestState } from '@/shared/ui/RequestState';
 import type { MirrorItem } from '@/shared/api/types';
+import {ContextBanner, SnapshotNote} from '@/shared/ui/InteractionPrimitives';
 
 export const MirrorDetailPage: React.FC = () => {
   const { mirrorKey } = useParams<{ mirrorKey: string }>();
   const navigate = useNavigate();
+  const [params] = useSearchParams();
+  const location = useLocation();
+  const navigationType = useNavigationType();
+  const creationResult = (location.state as {creationResult?: boolean} | null)?.creationResult;
+  const [dismissedNoticeKey, setDismissedNoticeKey] = useState<string>();
+  // Reload and history traversal are POP, even when the entry retains its creation state.
+  const showCreationNotices = navigationType === 'PUSH' && creationResult === true && dismissedNoticeKey !== location.key;
 
   const fetchMirror = useCallback(async (signal: AbortSignal) => {
     return apiClient.get<MirrorItem>(`/broker/job-subscription-mirrors/${encodeURIComponent(mirrorKey || '')}`, signal);
@@ -43,15 +51,24 @@ export const MirrorDetailPage: React.FC = () => {
     <div className="space-y-6">
       <PageHeader title="Mirror 详情" icon={<HardDrive size={22} />}
         subtitle={<>Mirror Key · <CopyableId id={mirrorKey || ''} maxLength={36} /></>}
-        onBack={() => navigate('/subscriptions/mirrors')}
+        onBack={() => navigate(`/subscriptions/mirrors${params.size?`?${params}`:''}`)}
         badges={mirror.data && <StatusTag status={mirror.data.status} />}
         actions={mirror.data && <Button type="primary" onClick={() => navigate(`/subscriptions/distributions?${new URLSearchParams({
-          clusterId: mirror.data!.targetClusterId, sourceClusterId: mirror.data!.sourceClusterId, creationType: JobSubscriptionCreationType.MIRROR,
+          clusterId: mirror.data!.targetClusterId, sourceClusterId: mirror.data!.sourceClusterId, creationType: JobSubscriptionCreationType.MIRROR, fromMirror: mirror.data!.mirrorKey,
         })}`)}>查看任务订阅分发</Button>} />
 
-      <RequestState state={mirror} />
+      <RequestState state={{...mirror, refresh: () => {
+        setDismissedNoticeKey(location.key);
+        mirror.refresh();
+      }}} />
       {mirror.data ? (
         <>
+          {showCreationNotices && <>
+            <ContextBanner tone="success" title="Mirror 关系已创建"
+              description="下方是本次提交返回的关系。继续查看任务订阅分发，确认目标集群中的实际资产状态。" />
+            <ContextBanner title="关系已建立，任务订阅是否就绪仍以分区 ACK 为准"
+              description="查看任务订阅分发会自动带入目标集群、源集群与 Mirror 来源筛选。该关系不提供 Broker 复制偏移量或消费延迟。" />
+          </>}
           <div className="mirror-route">
             <div className="mirror-endpoint">
               <span className="object-icon"><Server size={22} /></span>
@@ -79,9 +96,9 @@ export const MirrorDetailPage: React.FC = () => {
               <StatusTag status={mirror.data.status} />
             </Descriptions.Item>
             <Descriptions.Item label="创建结果">
-              {mirror.data.created === true ? (
+              {(creationResult ?? mirror.data.created) === true ? (
                 <Tag color="success" className="rounded-full">新建</Tag>
-              ) : mirror.data.created === false ? (
+              ) : (creationResult ?? mirror.data.created) === false ? (
                 <Tag className="rounded-full">已存在</Tag>
               ) : '-'}
             </Descriptions.Item>
@@ -94,6 +111,7 @@ export const MirrorDetailPage: React.FC = () => {
             <Descriptions.Item label="同步方向">单向同步</Descriptions.Item>
           </Descriptions>
         </DetailSection>
+        <SnapshotNote updated={mirror.lastUpdated}>单向关系；删除关系不会撤回已经分发的任务订阅。</SnapshotNote>
         </>
       ) : !mirror.loading && !mirror.error ? (
         <Empty description="未找到 Mirror" image={Empty.PRESENTED_IMAGE_SIMPLE} />
