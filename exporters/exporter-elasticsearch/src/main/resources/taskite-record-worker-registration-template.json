@@ -1,0 +1,105 @@
+{
+  "version": 1,
+  "priority": 20,
+  "index_patterns": [
+    "{{prefix}}-worker_registration-*"
+  ],
+  "composed_of": [
+    "{{prefix}}"
+  ],
+  "template": {
+    "aliases": {
+      "{{prefix}}-worker-registration": {}
+    },
+    "mappings": {
+      "dynamic": "strict",
+      "properties": {
+        "value": {
+          "type": "object",
+          "dynamic": "strict",
+          "properties": {
+            "clusterId": {
+              "type": "keyword",
+              "ignore_above": 8191
+            },
+            "tenantIds": {
+              "type": "keyword",
+              "ignore_above": 8191
+            },
+            "workerId": {
+              "type": "keyword",
+              "ignore_above": 8191
+            },
+            "name": {
+              "type": "keyword",
+              "ignore_above": 8191
+            },
+            "jobType": {
+              "type": "keyword",
+              "ignore_above": 8191
+            },
+            "fetchVariables": {
+              "type": "keyword",
+              "ignore_above": 8191
+            },
+            "clientVersion": {
+              "type": "keyword",
+              "ignore_above": 8191
+            },
+            "timeoutMillis": {
+              "type": "long"
+            },
+            "requestTimeoutMillis": {
+              "type": "long"
+            },
+            "pollIntervalMillis": {
+              "type": "long"
+            },
+            "renewalTimeoutMillis": {
+              "type": "long"
+            },
+            "workerLeaseToken": {
+              "type": "long"
+            },
+            "expectedWorkerLeaseToken": {
+              "type": "long"
+            },
+            "maxJobsActive": {
+              "type": "integer"
+            },
+            "activeJobs": {
+              "type": "integer"
+            },
+            "concurrency": {
+              "type": "integer"
+            },
+            "expectedLastRenewalEpochMillis": {
+              "type": "date",
+              "format": "epoch_millis"
+            },
+            "expectedStatusChangedAtEpochMillis": {
+              "type": "date",
+              "format": "epoch_millis"
+            },
+            "eventTimestampEpochMillis": {
+              "type": "date",
+              "format": "epoch_millis"
+            },
+            "leaseDeadlineEpochMillis": {
+              "type": "date",
+              "format": "epoch_millis"
+            },
+            "registeredAtEpochMillis": {
+              "type": "date",
+              "format": "epoch_millis"
+            },
+            "yieldPlans": {
+              "type": "flattened",
+              "ignore_above": 8191
+            }
+          }
+        }
+      }
+    }
+  }
+}

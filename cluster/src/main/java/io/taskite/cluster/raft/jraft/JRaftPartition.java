@@ -82,6 +82,7 @@ public final class JRaftPartition implements RaftPartition, AutoCloseable {
   private final JRaftAuthorityCoordinator authorityCoordinator;
   private final JRaftSnapshotProgress snapshotProgress;
   private final PartitionStorage storage;
+  private final SnapshotStateBackend snapshotBackend;
   private volatile Node node;
   private final JRaftElectionCoordinator election;
   private final JRaftEndpointDirectory endpoints;
@@ -93,6 +94,7 @@ public final class JRaftPartition implements RaftPartition, AutoCloseable {
         RaftStorageLayout.of(Objects.requireNonNull(builder.groupDirectory, "groupDirectory"))
             .create();
     storage = builder.storage;
+    snapshotBackend = builder.snapshotBackend;
     groupId = JRaftPeerMapper.groupId(config.clusterId(), config.partitionId());
     final var peerMapper = builder.peerMapper;
     serverId = localPeerId(config, peerMapper);
@@ -188,7 +190,7 @@ public final class JRaftPartition implements RaftPartition, AutoCloseable {
     options.setDecayPriorityGap(Integer.MAX_VALUE);
     options.setSnapshotIntervalSecs(0);
     options.setServiceFactory(
-        new MeasuringJRaftServiceFactory(snapshotProgress, server.endpoint()));
+        new MeasuringJRaftServiceFactory(snapshotProgress, server.endpoint(), snapshotBackend));
     JRaftStartupElectionGuard.verify(groupId, serverId, layout, options.getElectionPriority());
     node =
         JRaftLogicalRpcFactory.inGroup(
@@ -309,6 +311,10 @@ public final class JRaftPartition implements RaftPartition, AutoCloseable {
   @Override
   public void setAppliedPositionSupplier(final LongSupplier appliedPositionSupplier) {
     stateMachine.setProcessedPositionSupplier(appliedPositionSupplier);
+  }
+
+  public long appliedPosition() {
+    return stateMachine.appliedPosition();
   }
 
   @Override

@@ -94,6 +94,9 @@ public final class BrokerEndpointManager {
     final ExecuteCommandRequest command = new ExecuteCommandRequest();
     try {
       command.wrap(new UnsafeBuffer(request), 0, request.length);
+      if (command.getValueType() == ValueType.EXPORTER_POSITION) {
+        throw new IllegalArgumentException("Exporter positions are internal partition operations");
+      }
       if (command.getValueType() == ValueType.BROKER_PARTITION_CONFIGURATION
           || command.getValueType() == ValueType.BROKER_PARTITION_OPERATION) {
         throw new IllegalArgumentException(

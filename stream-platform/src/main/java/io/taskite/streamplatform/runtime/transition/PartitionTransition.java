@@ -54,6 +54,10 @@ public final class PartitionTransition {
     this.concurrencyControl = Objects.requireNonNull(concurrencyControl, "concurrencyControl");
   }
 
+  public void close() {
+    steps.forEach(PartitionTransitionStep::close);
+  }
+
   public void updateTransitionContext(final PartitionTransitionContext transitionContext) {
     this.context = Objects.requireNonNull(transitionContext, "transitionContext");
   }

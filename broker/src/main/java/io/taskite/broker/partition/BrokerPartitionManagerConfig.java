@@ -14,9 +14,11 @@
 package io.taskite.broker.partition;
 
 import io.taskite.broker.BrokerConfig;
+import io.taskite.exporter.runtime.ExporterConfiguration;
 import io.taskite.protocol.Protocol;
 import io.taskite.streamplatform.api.backpressure.BackpressureConfiguration;
 import java.nio.file.Path;
+import java.util.Map;
 import java.util.Objects;
 
 /** Configuration owned by the Broker partition runtime. */
@@ -26,7 +28,17 @@ public record BrokerPartitionManagerConfig(
     BrokerConfig.Node node,
     BrokerConfig.Engine engine,
     boolean remoteReplication,
-    BackpressureConfiguration backpressure) {
+    BackpressureConfiguration backpressure,
+    Map<String, ExporterConfiguration> exporters) {
+  public BrokerPartitionManagerConfig(
+      long clusterKey,
+      String localBrokerId,
+      BrokerConfig.Node node,
+      BrokerConfig.Engine engine,
+      boolean remoteReplication,
+      BackpressureConfiguration backpressure) {
+    this(clusterKey, localBrokerId, node, engine, remoteReplication, backpressure, Map.of());
+  }
 
   public BrokerPartitionManagerConfig(
       final long clusterKey,
@@ -50,6 +62,7 @@ public record BrokerPartitionManagerConfig(
     Objects.requireNonNull(engine, "engine");
     backpressure = backpressure == null ? BackpressureConfiguration.defaults() : backpressure;
     backpressure.validate();
+    exporters = ExporterConfiguration.immutableMap(exporters);
   }
 
   public BrokerConfig.Network network() {
@@ -81,6 +94,7 @@ public record BrokerPartitionManagerConfig(
         config.node(),
         config.engine(),
         remoteReplication,
-        config.backpressure());
+        config.backpressure(),
+        config.exporters());
   }
 }

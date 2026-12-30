@@ -19,6 +19,8 @@
     <module>util</module>
     <module>protocol</module>
     <module>scheduler</module>
+    <module>exporter-api</module>
+    <module>exporters</module>
     <module>snapshot</module>
     <module>cluster</module>
     <module>stream-platform</module>

@@ -11,10 +11,15 @@
  * use. Other commercial use requires a separate written license. The Software is
  * provided "AS IS", without warranties or conditions of any kind.
  */
-package io.taskite.db;
+package io.taskite.state.exporter;
 
-import io.taskite.util.BufferReader;
-import io.taskite.util.BufferWriter;
+import io.taskite.protocol.impl.record.value.broker.ExporterPositionRecord;
+import java.util.Set;
 
-/** The value stored together with a {@link DbKey} in a {@link ColumnFamily}. */
-public interface DbValue extends BufferWriter, BufferReader {}
+public interface MutableExporterState extends ExporterState {
+  /** Advances confirmation, retaining metadata unless the new record explicitly replaces it. */
+  void update(ExporterPositionRecord record);
+
+  /** Removes unconfigured exporters in this scope, after validating all descriptors. */
+  void reconcile(long clusterKey, int partitionId, Set<String> ids);
+}

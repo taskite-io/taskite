@@ -19,10 +19,13 @@ import io.taskite.engine.state.job.DbJobState;
 import io.taskite.engine.state.job.DbJobSubscriptionState;
 import io.taskite.engine.state.job.DbJobYieldState;
 import io.taskite.engine.state.variable.DbVariableState;
+import io.taskite.state.exporter.DbMutableExporterState;
+import io.taskite.state.exporter.MutableExporterState;
 import io.taskite.state.processing.ProcessingStateStore;
 import java.util.Objects;
 
 public final class MutableProcessingState implements ProcessingState {
+  private final MutableExporterState exporterState;
   private final MutableJobState jobs;
   private final MutableJobSubscriptionState subscriptions;
   private final MutableIncidentState incidents;
@@ -36,6 +39,7 @@ public final class MutableProcessingState implements ProcessingState {
 
   public MutableProcessingState(final ProcessingStateStore storage, final boolean enabled) {
     Objects.requireNonNull(storage, "storage");
+    exporterState = new DbMutableExporterState(storage);
     jobs = new DbJobState(storage);
     subscriptions = new DbJobSubscriptionState(storage);
     incidents = new DbIncidentState(storage);
@@ -47,6 +51,11 @@ public final class MutableProcessingState implements ProcessingState {
   @Override
   public MutableJobState getJobState() {
     return jobs;
+  }
+
+  @Override
+  public MutableExporterState getExporterState() {
+    return exporterState;
   }
 
   @Override

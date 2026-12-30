@@ -1,0 +1,37 @@
+{
+  "version": 1,
+  "priority": 20,
+  "index_patterns": [
+    "{{prefix}}-job_subscription_deletion-*"
+  ],
+  "composed_of": [
+    "{{prefix}}"
+  ],
+  "template": {
+    "aliases": {
+      "{{prefix}}-job-subscription-deletion": {}
+    },
+    "mappings": {
+      "dynamic": "strict",
+      "properties": {
+        "value": {
+          "type": "object",
+          "dynamic": "strict",
+          "properties": {
+            "clusterId": {
+              "type": "keyword",
+              "ignore_above": 8191
+            },
+            "tenantId": {
+              "type": "keyword",
+              "ignore_above": 8191
+            },
+            "subscriptionKey": {
+              "type": "long"
+            }
+          }
+        }
+      }
+    }
+  }
+}

@@ -41,9 +41,11 @@ import io.taskite.streamplatform.runtime.snapshot.StreamPartitionSnapshotLifecyc
 import io.taskite.streamplatform.runtime.transition.PartitionRole;
 import io.taskite.streamplatform.runtime.transition.PartitionTransition;
 import io.taskite.streamplatform.runtime.transition.PartitionTransitionContext;
+import io.taskite.streamplatform.runtime.transition.PartitionTransitionStep;
 import io.taskite.streamplatform.runtime.transition.SnapshotDirectorTransitionStep;
 import io.taskite.streamplatform.runtime.transition.StreamProcessorTransitionStep;
 import java.util.ArrayDeque;
+import java.util.ArrayList;
 import java.util.Deque;
 import java.util.List;
 import java.util.Objects;
@@ -136,37 +138,42 @@ public final class StreamPartitionFactory {
 
       final CommittedRecordObserver committedObserver = dependencies.committedRecordObserver();
       final AtomicInteger generation = new AtomicInteger();
+      final var transitionSteps = new ArrayList<PartitionTransitionStep>();
       final PartitionTransitionContext transitionContext =
           new PartitionTransitionContext(config.partitionId(), logStream);
       transitionContext.setCurrentTerm(config.initialTerm());
       transitionContext.setCurrentRole(PartitionRole.INACTIVE);
       transitionContext.setConcurrencyControl(lifecycleActor);
-      final PartitionTransition transition =
-          new PartitionTransition(
-              List.of(
-                  new StreamProcessorTransitionStep(
-                      role ->
-                          newStreamProcessor(
-                              config,
-                              role,
-                              generation.incrementAndGet(),
-                              dependencies,
-                              processingStore,
-                              position -> appliedPosition.accumulateAndGet(position, Math::max),
-                              raftPartition,
-                              logStream,
-                              dispatcher,
-                              committedObserver),
-                      scheduler),
-                  new SnapshotDirectorTransitionStep(
-                      () ->
-                          new SnapshotDirector(
-                              config.partitionId(),
-                              config.snapshotPolicy(),
-                              raftPartition.snapshotProgress(),
-                              raftPartition::takeSnapshot,
-                              dependencies.snapshotMetricsFactory().create(config.partitionId()),
-                              lifecycleActor))));
+      transitionSteps.addAll(
+          List.of(
+              new StreamProcessorTransitionStep(
+                  role ->
+                      newStreamProcessor(
+                          config,
+                          role,
+                          generation.incrementAndGet(),
+                          dependencies,
+                          processingStore,
+                          position -> appliedPosition.accumulateAndGet(position, Math::max),
+                          raftPartition,
+                          logStream,
+                          dispatcher,
+                          committedObserver),
+                  scheduler),
+              new SnapshotDirectorTransitionStep(
+                  () ->
+                      new SnapshotDirector(
+                          config.partitionId(),
+                          config.snapshotPolicy(),
+                          raftPartition.snapshotProgress(),
+                          raftPartition::takeSnapshot,
+                          dependencies.snapshotMetricsFactory().create(config.partitionId()),
+                          lifecycleActor))));
+      if (dependencies.runtimeExtension() != null) {
+        transitionSteps.add(
+            dependencies.runtimeExtension().createStep(config, storage, logStream, raftPartition));
+      }
+      final PartitionTransition transition = new PartitionTransition(transitionSteps);
       transition.setConcurrencyControl(lifecycleActor);
       transition.updateTransitionContext(transitionContext);
 
@@ -224,8 +231,13 @@ public final class StreamPartitionFactory {
         .logicalMemberIdentity()
         .storage(storage)
         .snapshotBackend(
-            new PartitionStorageSnapshotBackend(
-                storage, dependencies.snapshotLifecycleListener(), snapshotLifecycle))
+            dependencies.runtimeExtension() == null
+                ? new PartitionStorageSnapshotBackend(
+                    storage, dependencies.snapshotLifecycleListener(), snapshotLifecycle)
+                : dependencies
+                    .runtimeExtension()
+                    .snapshotBackend(
+                        storage, dependencies.snapshotLifecycleListener(), snapshotLifecycle))
         .priorityFn(RaftPeer::priority)
         .build();
   }

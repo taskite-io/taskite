@@ -14,6 +14,7 @@
 package io.taskite.placementdriver.processing;
 
 import io.taskite.broker.client.BrokerClient;
+import io.taskite.exporter.runtime.ExporterPositionUpdateProcessor;
 import io.taskite.placementdriver.PlacementDriverConfiguration;
 import io.taskite.placementdriver.RegistrationPolicy;
 import io.taskite.placementdriver.broker.cluster.GrpcBrokerClusterChangeTransport;
@@ -50,6 +51,8 @@ import io.taskite.placementdriver.processing.topology.TopologyMembershipChangePr
 import io.taskite.placementdriver.processing.worker.registry.WorkerProcessors;
 import io.taskite.placementdriver.state.appliers.PlacementDriverEventAppliers;
 import io.taskite.placementdriver.state.mutable.MutableProcessingState;
+import io.taskite.protocol.Protocol;
+import io.taskite.protocol.impl.record.value.broker.ExporterPositionRecord;
 import io.taskite.protocol.impl.record.value.broker.JobYieldRecord;
 import io.taskite.protocol.impl.record.value.common.TimerSubscriptionRecord;
 import io.taskite.protocol.impl.record.value.placementdriver.commanddistribution.CommandDistributionListRecord;
@@ -72,6 +75,7 @@ import io.taskite.protocol.impl.record.value.placementdriver.topology.MemberTopo
 import io.taskite.protocol.impl.record.value.placementdriver.topology.TopologyQueryRecord;
 import io.taskite.protocol.impl.record.value.placementdriver.worker.WorkerRegistrationRecord;
 import io.taskite.protocol.record.ValueType;
+import io.taskite.protocol.record.intent.broker.ExporterPositionIntent;
 import io.taskite.protocol.record.intent.broker.JobYieldIntent;
 import io.taskite.protocol.record.intent.common.TimerIntent;
 import io.taskite.protocol.record.intent.placementdriver.BrokerPartitionChangeIntent;
@@ -105,6 +109,7 @@ public final class PlacementDriverProcessors {
   public static TypedEventRegistry createEventRegistry() {
     final TypedEventRegistry.Builder registry =
         TypedEventRegistry.builder()
+            .register(ValueType.EXPORTER_POSITION, ExporterPositionRecord::new)
             .register(
                 ValueType.JOB_SUBSCRIPTION,
                 JobSubscriptionIntent.CREATED,
@@ -269,6 +274,14 @@ public final class PlacementDriverProcessors {
         dependencies.registrationPolicy().workerLeaseTimeout(),
         dependencies.registrationPolicy().workerOfflineRetention());
     processors
+        .onCommand(
+            ValueType.EXPORTER_POSITION,
+            ExporterPositionIntent.UPDATE,
+            new ExporterPositionUpdateProcessor(
+                state.getExporterState(),
+                context.getWriters(),
+                context.getPartitionId(),
+                Protocol.PLACEMENT_DRIVER_CLUSTER_KEY))
         .onCommand(
             ValueType.TIMER, TimerIntent.CREATE, new TimerCreateProcessor(context, timerChecker))
         .onCommand(ValueType.TIMER, TimerIntent.CANCEL, new TimerCancelProcessor(context))

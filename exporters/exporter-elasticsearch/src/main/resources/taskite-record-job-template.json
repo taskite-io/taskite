@@ -1,0 +1,78 @@
+{
+  "version": 1,
+  "priority": 20,
+  "index_patterns": [
+    "{{prefix}}-job-*"
+  ],
+  "composed_of": [
+    "{{prefix}}"
+  ],
+  "template": {
+    "aliases": {
+      "{{prefix}}-job": {}
+    },
+    "mappings": {
+      "dynamic": "strict",
+      "properties": {
+        "value": {
+          "type": "object",
+          "dynamic": "strict",
+          "properties": {
+            "jobType": {
+              "type": "keyword",
+              "ignore_above": 8191
+            },
+            "worker": {
+              "type": "keyword",
+              "ignore_above": 8191
+            },
+            "workerId": {
+              "type": "keyword",
+              "ignore_above": 8191
+            },
+            "errorCode": {
+              "type": "keyword",
+              "ignore_above": 8191
+            },
+            "tenantId": {
+              "type": "keyword",
+              "ignore_above": 8191
+            },
+            "workerLeaseToken": {
+              "type": "long"
+            },
+            "retryBackoff": {
+              "type": "long"
+            },
+            "recurringTime": {
+              "type": "long"
+            },
+            "timeout": {
+              "type": "long"
+            },
+            "retries": {
+              "type": "integer"
+            },
+            "priority": {
+              "type": "integer"
+            },
+            "deadline": {
+              "type": "date",
+              "format": "epoch_millis"
+            },
+            "errorMessage": {
+              "type": "text"
+            },
+            "variables": {
+              "type": "flattened",
+              "ignore_above": 8191
+            },
+            "subscriptionKey": {
+              "type": "long"
+            }
+          }
+        }
+      }
+    }
+  }
+}

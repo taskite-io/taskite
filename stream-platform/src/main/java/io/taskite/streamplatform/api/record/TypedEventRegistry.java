@@ -44,6 +44,12 @@ public final class TypedEventRegistry {
     return new Builder();
   }
 
+  /** Whether this component owns the value type, excluding the generic decoding fallback. */
+  public boolean isRegistered(final ValueType valueType) {
+    return defaults.containsKey(valueType)
+        || exact.keySet().stream().anyMatch(key -> key.valueType() == valueType);
+  }
+
   public static TypedEventRegistry unifiedRecordValue() {
     return builder().fallback(UnifiedRecordValue::new).build();
   }

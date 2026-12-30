@@ -199,7 +199,9 @@ public enum ColumnFamilies implements EnumValue {
   // Engine incidents, keyed by incident key.
   INCIDENTS(560),
   // Job incident index, keyed by job key.
-  INCIDENT_JOBS(562);
+  INCIDENT_JOBS(562),
+  // Replicated exporter confirmations keyed by [clusterKey, partitionId, exporterId].
+  EXPORTER_POSITIONS(570);
 
   private final int value;
 

@@ -11,6 +11,11 @@
   <dependencies>
     <dependency>
       <groupId>io.taskite</groupId>
+      <artifactId>exporter-runtime</artifactId>
+      <version>${project.version}</version>
+    </dependency>
+    <dependency>
+      <groupId>io.taskite</groupId>
       <artifactId>protocol</artifactId>
     </dependency>
     <dependency>

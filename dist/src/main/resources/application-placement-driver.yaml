@@ -27,3 +27,53 @@ taskite:
     enabled: ${TASKITE_CONSOLE_ENABLED:true}
     # Deployment identity used to isolate browser change records; change it when rebuilding a cluster.
     deployment-id: ${TASKITE_CONSOLE_DEPLOYMENT_ID:}
+  pd:
+    # Dynamic IDs and plugin arguments use external YAML or full taskite.pd.exporters.* CLI paths.
+    exporters:
+      elasticsearch:
+        class-name: io.taskite.exporter.elasticsearch.ElasticsearchExporter
+        # Explicit per-partition snapshot boundary for new IDs accepting a historical gap.
+        start-positions: { }
+        args:
+          bulk-size: 1000
+          # Hard UTF-8 NDJSON request limit; oversized records fail without advancing position.
+          bulk-bytes: 5242880
+          response-bytes: 16777216
+          retry-delay: PT1S
+          retry-max-delay: PT30S
+          blocked-retry-delay: PT30S
+          flush-interval: PT1S
+          request-timeout: PT10S
+
+          url: http://localhost:9200
+          index:
+            prefix: taskite-pd-record
+            create-template: true
+            schema-version: 1
+            retention:
+              enabled: false
+              manage-policy: true
+              policy-name: ""
+              minimum-age: 30d
+              apply-to-existing-indices: false
+
+            # Omit shard/replica counts to use Elasticsearch defaults.
+            number-of-shards: 3
+            number-of-replicas: 0
+
+            command: false
+            event: true
+            rejection: false
+
+            records:
+              topology: true
+              broker-registration: true
+              worker-registration: true
+              command-distribution: true
+              job-subscription: true
+              job-subscription-deletion: true
+              job-subscription-mirror: true
+              timer: true
+              job-yield: true
+              partition-change: true
+              member-change: true

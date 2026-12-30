@@ -16,6 +16,7 @@ package io.taskite.protocol.record.intent;
 import io.taskite.protocol.record.ValueType;
 import io.taskite.protocol.record.intent.broker.BrokerPartitionConfigurationIntent;
 import io.taskite.protocol.record.intent.broker.BrokerPartitionOperationIntent;
+import io.taskite.protocol.record.intent.broker.ExporterPositionIntent;
 import io.taskite.protocol.record.intent.broker.IncidentIntent;
 import io.taskite.protocol.record.intent.broker.JobBatchIntent;
 import io.taskite.protocol.record.intent.broker.JobIntent;
@@ -65,6 +66,7 @@ public interface Intent {
       case VARIABLE_DOCUMENT -> VariableDocumentIntent.from(intent);
       case TIMER -> TimerIntent.from(intent);
       case NULL_VAL, SBE_UNKNOWN -> Intent.UNKNOWN;
+      case EXPORTER_POSITION -> ExporterPositionIntent.from(intent);
     };
   }
 

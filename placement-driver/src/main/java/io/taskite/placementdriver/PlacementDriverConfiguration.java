@@ -14,6 +14,7 @@
 package io.taskite.placementdriver;
 
 import io.taskite.broker.client.BrokerClientConfig;
+import io.taskite.exporter.runtime.ExporterConfiguration;
 import io.taskite.placementdriver.broker.cluster.BrokerMigrationPolicy;
 import io.taskite.snapshot.SnapshotPolicy;
 import io.taskite.streamplatform.api.backpressure.BackpressureConfiguration;
@@ -26,6 +27,7 @@ import java.util.Comparator;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Set;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 import org.springframework.boot.context.properties.bind.ConstructorBinding;
@@ -58,6 +60,7 @@ public final class PlacementDriverConfiguration {
   private final WorkerLeaseConfiguration worker;
   private final BackpressureConfiguration backpressure;
   private final TopologyStream topologyStream;
+  private final Map<String, ExporterConfiguration> exporters;
 
   @ConstructorBinding
   public PlacementDriverConfiguration(
@@ -69,7 +72,9 @@ public final class PlacementDriverConfiguration {
       @DefaultValue final BrokerConfiguration broker,
       @DefaultValue final WorkerLeaseConfiguration worker,
       @DefaultValue final BackpressureConfiguration backpressure,
-      @DefaultValue final TopologyStream topologyStream) {
+      @DefaultValue final TopologyStream topologyStream,
+      final Map<String, ExporterConfiguration> exporters) {
+    this.exporters = ExporterConfiguration.immutableMap(exporters);
     this.nodeId = nodeId;
     this.network = network == null ? Network.defaults() : network;
     this.consensus = consensus == null ? Consensus.defaults() : consensus;
@@ -85,6 +90,33 @@ public final class PlacementDriverConfiguration {
     this.worker = worker == null ? WorkerLeaseConfiguration.defaults() : worker;
     this.backpressure = backpressure == null ? BackpressureConfiguration.defaults() : backpressure;
     this.topologyStream = topologyStream == null ? TopologyStream.defaults() : topologyStream;
+  }
+
+  public PlacementDriverConfiguration(
+      final String nodeId,
+      final Network network,
+      final Consensus consensus,
+      final Storage storage,
+      final int changeHistoryLimit,
+      final BrokerConfiguration broker,
+      final WorkerLeaseConfiguration worker,
+      final BackpressureConfiguration backpressure,
+      final TopologyStream topologyStream) {
+    this(
+        nodeId,
+        network,
+        consensus,
+        storage,
+        changeHistoryLimit,
+        broker,
+        worker,
+        backpressure,
+        topologyStream,
+        Map.of());
+  }
+
+  public Map<String, ExporterConfiguration> exporters() {
+    return exporters;
   }
 
   public PlacementDriverConfiguration(

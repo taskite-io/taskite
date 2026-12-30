@@ -24,6 +24,17 @@ public interface SnapshotStateBackend {
 
   void load(Path snapshotDir);
 
+  /** Attach application-specific retention proof to the exact checkpoint before publication. */
+  default void prepareSnapshot(Path snapshotDir, long applicationPosition) {}
+
+  /** Schedule retention validation after the checkpoint and Raft boundary have been frozen. */
+  default void executeSnapshotPreparation(Runnable task) {
+    task.run();
+  }
+
+  /** Invoked before publication and before replacing live state, including remote downloads. */
+  default void validateSnapshot(Path snapshotDir, long applicationPosition) {}
+
   default void onSaveCompleted(
       final Path snapshotDir, final long snapshotIndex, final long snapshotTerm) {}
 
@@ -33,6 +44,15 @@ public interface SnapshotStateBackend {
 
   default void onLoadCompleted(
       final Path snapshotDir, final long snapshotIndex, final long snapshotTerm) {}
+
+  /** The application log boundary is distinct from the Raft snapshot index. */
+  default void onLoadCompleted(
+      final Path snapshotDir,
+      final long snapshotIndex,
+      final long snapshotTerm,
+      final long applicationPosition) {
+    onLoadCompleted(snapshotDir, snapshotIndex, snapshotTerm);
+  }
 
   default ActorFuture<Void> afterLoad() {
     return CompletableActorFuture.completed(null);

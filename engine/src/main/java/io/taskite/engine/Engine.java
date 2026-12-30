@@ -39,6 +39,8 @@ import io.taskite.engine.processing.variable.VariableDocumentUpdateProcessor;
 import io.taskite.engine.state.appliers.BrokerEventAppliers;
 import io.taskite.engine.state.immutable.ProcessingState;
 import io.taskite.engine.state.mutable.MutableProcessingState;
+import io.taskite.exporter.runtime.ExporterPositionUpdateProcessor;
+import io.taskite.protocol.impl.record.value.broker.ExporterPositionRecord;
 import io.taskite.protocol.impl.record.value.broker.IncidentRecord;
 import io.taskite.protocol.impl.record.value.broker.JobBatchRecord;
 import io.taskite.protocol.impl.record.value.broker.JobRecord;
@@ -49,6 +51,7 @@ import io.taskite.protocol.impl.record.value.placementdriver.commanddistribution
 import io.taskite.protocol.impl.record.value.placementdriver.commanddistribution.JobSubscriptionDeletionRecord;
 import io.taskite.protocol.impl.record.value.placementdriver.commanddistribution.JobSubscriptionRecord;
 import io.taskite.protocol.record.ValueType;
+import io.taskite.protocol.record.intent.broker.ExporterPositionIntent;
 import io.taskite.protocol.record.intent.broker.IncidentIntent;
 import io.taskite.protocol.record.intent.broker.JobBatchIntent;
 import io.taskite.protocol.record.intent.broker.JobIntent;
@@ -70,6 +73,7 @@ public final class Engine {
 
   public static TypedEventRegistry eventRegistry() {
     return TypedEventRegistry.builder()
+        .register(ValueType.EXPORTER_POSITION, ExporterPositionRecord::new)
         .register(ValueType.JOB_BATCH, JobBatchRecord::new)
         .register(ValueType.JOB, JobRecord::new)
         .register(ValueType.JOB_YIELD, JobYieldRecord::new)
@@ -94,6 +98,11 @@ public final class Engine {
     final Writers writers = context.getWriters();
     final ProcessingState state = processingState(context);
     return processors
+        .onCommand(
+            ValueType.EXPORTER_POSITION,
+            ExporterPositionIntent.UPDATE,
+            new ExporterPositionUpdateProcessor(
+                state.getExporterState(), writers, context.getPartitionId()))
         .withLifecycleListener(new JobTimeoutChecker(state.getJobState(), clock))
         .withLifecycleListener(new JobBackoffChecker(state.getJobState(), clock))
         .withLifecycleListener(new JobYieldChecker(state))

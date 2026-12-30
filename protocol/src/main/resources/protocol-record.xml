@@ -57,6 +57,7 @@
             <validValue name="VARIABLE">15</validValue>
             <validValue name="VARIABLE_DOCUMENT">16</validValue>
             <validValue name="TIMER">17</validValue>
+            <validValue name="EXPORTER_POSITION">18</validValue>
         </enum>
 
         <enum name="RejectionType" encodingType="uint8">

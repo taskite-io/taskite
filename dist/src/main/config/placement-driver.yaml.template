@@ -65,6 +65,48 @@ taskite:
     # Change this identifier when rebuilding a cluster to isolate browser change records.
     deployment-id: ${TASKITE_CONSOLE_DEPLOYMENT_ID:}
   pd:
+    # Exporters run on the PD leader; confirmations are replicated for recovery and failover.
+    exporters: {}
+    # exporters:
+    #   elasticsearch:
+    #     class-name: io.taskite.exporter.elasticsearch.ElasticsearchExporter
+    #     # Set only after accepting a historical gap; partition -> exact snapshot C.
+    #     start-positions: {}
+    #     args:
+    #       url: http://localhost:9200
+    #       bulk-size: 1000
+    #       # Hard UTF-8 NDJSON request limit; oversized records are retained for retry.
+    #       bulk-bytes: 5242880
+    #       response-bytes: 16777216
+    #       retry-delay: PT1S
+    #       retry-max-delay: PT30S
+    #       blocked-retry-delay: PT30S
+    #       flush-interval: PT1S
+    #       request-timeout: PT10S
+    #       index:
+    #         prefix: taskite-pd
+    #         schema-version: 1
+    #         retention:
+    #           enabled: false
+    #           manage-policy: true
+    #           policy-name: ""
+    #           minimum-age: 30d
+    #           apply-to-existing-indices: false
+    #         command: false
+    #         event: true
+    #         rejection: false
+    #         records:
+    #           topology: true
+    #           broker-registration: true
+    #           worker-registration: true
+    #           command-distribution: true
+    #           job-subscription: true
+    #           job-subscription-deletion: true
+    #           job-subscription-mirror: true
+    #           timer: true
+    #           job-yield: true
+    #           partition-change: true
+    #           member-change: true
     # Sets the unique ID of this placement-driver node.
     # This setting can also be overridden with the environment variable TASKITE_PD_NODE_ID.
     node-id: ${TASKITE_PD_NODE_ID:meta-0}

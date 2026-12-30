@@ -13,7 +13,9 @@
  */
 package io.taskite.placementdriver.state.appliers;
 
+import io.taskite.exporter.runtime.ExporterPositionUpdatedApplier;
 import io.taskite.placementdriver.state.mutable.MutableProcessingState;
+import io.taskite.protocol.record.intent.broker.ExporterPositionIntent;
 import io.taskite.protocol.record.intent.broker.JobYieldIntent;
 import io.taskite.protocol.record.intent.common.TimerIntent;
 import io.taskite.protocol.record.intent.placementdriver.BrokerIntent;
@@ -31,6 +33,9 @@ public final class PlacementDriverEventAppliers {
 
   public static EventAppliers create(final MutableProcessingState state) {
     return new EventAppliers()
+        .register(
+            ExporterPositionIntent.UPDATED,
+            new ExporterPositionUpdatedApplier(state.getExporterState()))
         .register(JobSubscriptionIntent.CREATED, new JobSubscriptionCreatedApplier(state))
         .register(JobSubscriptionIntent.DELETED, new JobSubscriptionDeletedApplier(state))
         .register(TimerIntent.CREATED, new TimerCreatedApplier(state))

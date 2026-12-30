@@ -44,7 +44,37 @@ public record StreamPartitionDependencies(
     CommandDispatchMetrics.Factory commandDispatchMetricsFactory,
     LogAppendMetrics.Factory logAppendMetricsFactory,
     SnapshotMetrics.Factory snapshotMetricsFactory,
-    Function<Integer, PartitionRequestLimiter<Intent>> requestLimiterFactory) {
+    Function<Integer, PartitionRequestLimiter<Intent>> requestLimiterFactory,
+    PartitionRuntimeExtension runtimeExtension) {
+
+  public StreamPartitionDependencies(
+      long clusterKey,
+      String actorNamePrefix,
+      TypedEventRegistry eventRegistry,
+      Function<TypedRecordProcessorContext, TypedRecordProcessors> processors,
+      TypedRecordProcessorContextFactory contexts,
+      CommittedRecordObserver observer,
+      SnapshotLifecycleListener listener,
+      ProcessingMetrics.Factory processingMetrics,
+      CommandDispatchMetrics.Factory commandMetrics,
+      LogAppendMetrics.Factory appendMetrics,
+      SnapshotMetrics.Factory snapshotMetrics,
+      Function<Integer, PartitionRequestLimiter<Intent>> limiter) {
+    this(
+        clusterKey,
+        actorNamePrefix,
+        eventRegistry,
+        processors,
+        contexts,
+        observer,
+        listener,
+        processingMetrics,
+        commandMetrics,
+        appendMetrics,
+        snapshotMetrics,
+        limiter,
+        null);
+  }
 
   public StreamPartitionDependencies(
       final long clusterKey,
@@ -192,5 +222,22 @@ public record StreamPartitionDependencies(
         logAppendMetricsFactory == null ? LogAppendMetrics.Factory.noop() : logAppendMetricsFactory;
     snapshotMetricsFactory =
         snapshotMetricsFactory == null ? SnapshotMetrics.Factory.noop() : snapshotMetricsFactory;
+  }
+
+  public StreamPartitionDependencies withRuntimeExtension(PartitionRuntimeExtension extension) {
+    return new StreamPartitionDependencies(
+        clusterKey,
+        actorNamePrefix,
+        eventRegistry,
+        typedRecordProcessorsFactory,
+        processorContextFactory,
+        committedRecordObserver,
+        snapshotLifecycleListener,
+        processingMetricsFactory,
+        commandDispatchMetricsFactory,
+        logAppendMetricsFactory,
+        snapshotMetricsFactory,
+        requestLimiterFactory,
+        extension);
   }
 }

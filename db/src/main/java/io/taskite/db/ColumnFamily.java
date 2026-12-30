@@ -23,7 +23,8 @@ import java.util.function.Supplier;
  * numeric prefix; all reads and writes run inside the owning {@link TransactionContext}, so they
  * reflect uncommitted changes made earlier in the same transaction.
  */
-public interface ColumnFamily<KeyType extends DbKey, ValueType extends DbValue> {
+public interface ColumnFamily<KeyType extends DbKey, ValueType extends DbValue>
+    extends ReadableColumnFamily<KeyType, ValueType> {
 
   /**
    * Inserts a new key/value pair.

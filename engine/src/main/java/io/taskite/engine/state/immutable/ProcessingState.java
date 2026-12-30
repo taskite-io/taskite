@@ -13,7 +13,11 @@
  */
 package io.taskite.engine.state.immutable;
 
+import io.taskite.state.exporter.ExporterState;
+
 public interface ProcessingState {
+  ExporterState getExporterState();
+
   JobState getJobState();
 
   JobSubscriptionState getJobSubscriptionState();

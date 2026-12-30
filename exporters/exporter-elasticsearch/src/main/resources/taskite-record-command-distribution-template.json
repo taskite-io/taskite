@@ -1,0 +1,378 @@
+{
+  "version": 1,
+  "priority": 20,
+  "index_patterns": [
+    "{{prefix}}-command_distribution-*"
+  ],
+  "composed_of": [
+    "{{prefix}}"
+  ],
+  "template": {
+    "aliases": {
+      "{{prefix}}-command-distribution": {}
+    },
+    "mappings": {
+      "dynamic": "strict",
+      "properties": {
+        "value": {
+          "type": "object",
+          "dynamic": "strict",
+          "properties": {
+            "distributionKey": {
+              "type": "long"
+            },
+            "generation": {
+              "type": "long"
+            },
+            "expectedGeneration": {
+              "type": "long"
+            },
+            "requestedAtEpochMillis": {
+              "type": "date",
+              "format": "epoch_millis"
+            },
+            "lastRedistributedAt": {
+              "type": "long"
+            },
+            "dispatchAttemptId": {
+              "type": "long"
+            },
+            "clusterId": {
+              "type": "keyword",
+              "ignore_above": 8191
+            },
+            "valueType": {
+              "type": "keyword",
+              "ignore_above": 8191
+            },
+            "partitionId": {
+              "type": "integer"
+            },
+            "intent": {
+              "type": "integer"
+            },
+            "nextAttemptAtEpochMillis": {
+              "type": "date",
+              "format": "epoch_millis"
+            },
+            "value": {
+              "type": "object",
+              "dynamic": "strict",
+              "properties": {
+                "clusterId": {
+                  "type": "keyword",
+                  "ignore_above": 8191
+                },
+                "tenantId": {
+                  "type": "keyword",
+                  "ignore_above": 8191
+                },
+                "name": {
+                  "type": "keyword",
+                  "ignore_above": 8191
+                },
+                "jobType": {
+                  "type": "keyword",
+                  "ignore_above": 8191
+                },
+                "variables": {
+                  "type": "text"
+                },
+                "retries": {
+                  "type": "integer"
+                },
+                "priority": {
+                  "type": "integer"
+                },
+                "subscriptionKey": {
+                  "type": "long"
+                }
+              }
+            },
+            "originClusterId": {
+              "type": "keyword",
+              "ignore_above": 8191
+            },
+            "creationType": {
+              "type": "keyword",
+              "ignore_above": 8191
+            },
+            "status": {
+              "type": "keyword",
+              "ignore_above": 8191
+            },
+            "tenantId": {
+              "type": "keyword",
+              "ignore_above": 8191
+            },
+            "total": {
+              "type": "integer"
+            },
+            "targets": {
+              "type": "nested",
+              "dynamic": "strict",
+              "properties": {
+                "clusterId": {
+                  "type": "keyword",
+                  "ignore_above": 8191
+                },
+                "status": {
+                  "type": "keyword",
+                  "ignore_above": 8191
+                },
+                "mirrorKey": {
+                  "type": "long"
+                },
+                "expectedPartitions": {
+                  "type": "integer"
+                },
+                "acknowledgedPartitions": {
+                  "type": "integer"
+                },
+                "pendingPartitions": {
+                  "type": "integer"
+                },
+                "confirmedPartitionIds": {
+                  "type": "integer"
+                }
+              }
+            },
+            "subscriptionKey": {
+              "type": "long"
+            },
+            "deletionDistributionKey": {
+              "type": "long"
+            },
+            "name": {
+              "type": "keyword",
+              "ignore_above": 8191
+            },
+            "jobType": {
+              "type": "keyword",
+              "ignore_above": 8191
+            },
+            "subscription": {
+              "type": "object",
+              "dynamic": "strict",
+              "properties": {
+                "clusterId": {
+                  "type": "keyword",
+                  "ignore_above": 8191
+                },
+                "tenantId": {
+                  "type": "keyword",
+                  "ignore_above": 8191
+                },
+                "name": {
+                  "type": "keyword",
+                  "ignore_above": 8191
+                },
+                "jobType": {
+                  "type": "keyword",
+                  "ignore_above": 8191
+                },
+                "variables": {
+                  "type": "text"
+                },
+                "retries": {
+                  "type": "integer"
+                },
+                "priority": {
+                  "type": "integer"
+                }
+              }
+            },
+            "expectedPartitionCount": {
+              "type": "integer"
+            },
+            "acknowledgedPartitionCount": {
+              "type": "integer"
+            },
+            "completed": {
+              "type": "boolean"
+            },
+            "subscriptions": {
+              "type": "nested",
+              "dynamic": "strict",
+              "properties": {
+                "distributionKey": {
+                  "type": "long"
+                },
+                "generation": {
+                  "type": "long"
+                },
+                "expectedGeneration": {
+                  "type": "long"
+                },
+                "requestedAtEpochMillis": {
+                  "type": "date",
+                  "format": "epoch_millis"
+                },
+                "lastRedistributedAt": {
+                  "type": "long"
+                },
+                "dispatchAttemptId": {
+                  "type": "long"
+                },
+                "clusterId": {
+                  "type": "keyword",
+                  "ignore_above": 8191
+                },
+                "valueType": {
+                  "type": "keyword",
+                  "ignore_above": 8191
+                },
+                "partitionId": {
+                  "type": "integer"
+                },
+                "intent": {
+                  "type": "integer"
+                },
+                "nextAttemptAtEpochMillis": {
+                  "type": "date",
+                  "format": "epoch_millis"
+                },
+                "value": {
+                  "type": "object",
+                  "dynamic": "strict",
+                  "properties": {
+                    "clusterId": {
+                      "type": "keyword",
+                      "ignore_above": 8191
+                    },
+                    "tenantId": {
+                      "type": "keyword",
+                      "ignore_above": 8191
+                    },
+                    "name": {
+                      "type": "keyword",
+                      "ignore_above": 8191
+                    },
+                    "jobType": {
+                      "type": "keyword",
+                      "ignore_above": 8191
+                    },
+                    "variables": {
+                      "type": "text"
+                    },
+                    "retries": {
+                      "type": "integer"
+                    },
+                    "priority": {
+                      "type": "integer"
+                    },
+                    "subscriptionKey": {
+                      "type": "long"
+                    }
+                  }
+                },
+                "originClusterId": {
+                  "type": "keyword",
+                  "ignore_above": 8191
+                },
+                "creationType": {
+                  "type": "keyword",
+                  "ignore_above": 8191
+                },
+                "status": {
+                  "type": "keyword",
+                  "ignore_above": 8191
+                },
+                "tenantId": {
+                  "type": "keyword",
+                  "ignore_above": 8191
+                },
+                "total": {
+                  "type": "integer"
+                },
+                "targets": {
+                  "type": "nested",
+                  "dynamic": "strict",
+                  "properties": {
+                    "clusterId": {
+                      "type": "keyword",
+                      "ignore_above": 8191
+                    },
+                    "status": {
+                      "type": "keyword",
+                      "ignore_above": 8191
+                    },
+                    "mirrorKey": {
+                      "type": "long"
+                    },
+                    "expectedPartitions": {
+                      "type": "integer"
+                    },
+                    "acknowledgedPartitions": {
+                      "type": "integer"
+                    },
+                    "pendingPartitions": {
+                      "type": "integer"
+                    },
+                    "confirmedPartitionIds": {
+                      "type": "integer"
+                    }
+                  }
+                },
+                "subscriptionKey": {
+                  "type": "long"
+                },
+                "deletionDistributionKey": {
+                  "type": "long"
+                },
+                "name": {
+                  "type": "keyword",
+                  "ignore_above": 8191
+                },
+                "jobType": {
+                  "type": "keyword",
+                  "ignore_above": 8191
+                },
+                "subscription": {
+                  "type": "object",
+                  "dynamic": "strict",
+                  "properties": {
+                    "clusterId": {
+                      "type": "keyword",
+                      "ignore_above": 8191
+                    },
+                    "tenantId": {
+                      "type": "keyword",
+                      "ignore_above": 8191
+                    },
+                    "name": {
+                      "type": "keyword",
+                      "ignore_above": 8191
+                    },
+                    "jobType": {
+                      "type": "keyword",
+                      "ignore_above": 8191
+                    },
+                    "variables": {
+                      "type": "text"
+                    },
+                    "retries": {
+                      "type": "integer"
+                    },
+                    "priority": {
+                      "type": "integer"
+                    }
+                  }
+                },
+                "expectedPartitionCount": {
+                  "type": "integer"
+                },
+                "acknowledgedPartitionCount": {
+                  "type": "integer"
+                },
+                "completed": {
+                  "type": "boolean"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

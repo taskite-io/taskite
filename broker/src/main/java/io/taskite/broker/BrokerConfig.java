@@ -14,12 +14,14 @@
 package io.taskite.broker;
 
 import io.taskite.broker.common.ExponentialBackoff;
+import io.taskite.exporter.runtime.ExporterConfiguration;
 import io.taskite.snapshot.SnapshotPolicy;
 import io.taskite.streamplatform.api.backpressure.BackpressureConfiguration;
 import io.taskite.streamplatform.runtime.StreamPartitionConfig;
 import io.taskite.util.HostPort;
 import java.nio.file.Path;
 import java.time.Duration;
+import java.util.Map;
 import java.util.Objects;
 
 /**
@@ -37,7 +39,17 @@ public record BrokerConfig(
     Node node,
     Registration registration,
     Engine engine,
-    BackpressureConfiguration backpressure) {
+    BackpressureConfiguration backpressure,
+    Map<String, ExporterConfiguration> exporters) {
+  public BrokerConfig(
+      Identity identity,
+      Node node,
+      Registration registration,
+      Engine engine,
+      BackpressureConfiguration backpressure) {
+    this(identity, node, registration, engine, backpressure, Map.of());
+  }
+
   public BrokerConfig(
       final Identity identity,
       final Node node,
@@ -65,6 +77,7 @@ public record BrokerConfig(
     Objects.requireNonNull(registration, "registration");
     Objects.requireNonNull(engine, "engine");
     backpressure = backpressure == null ? BackpressureConfiguration.defaults() : backpressure;
+    exporters = ExporterConfiguration.immutableMap(exporters);
     backpressure.validate();
     if (engine.snapshot().logSizeThresholdBytes() > 0
         && engine.snapshot().logSizeThresholdBytes() < engine.processing().maxBatchBytes()) {

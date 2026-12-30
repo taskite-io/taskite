@@ -109,3 +109,47 @@ taskite:
       fixed:
         limit: ${TASKITE_BROKER_BACKPRESSURE_FIXED_LIMIT:20}
     version: ${TASKITE_BROKER_VERSION:0.1.0-SNAPSHOT}
+    # No exporters by default. Configure the same IDs and arguments on every partition replica.
+    exporters: {}
+    # exporters:
+    #   elasticsearch:
+    #     class-name: io.taskite.exporter.elasticsearch.ElasticsearchExporter
+    #     # Set only after accepting a historical gap; partition -> exact snapshot C.
+    #     start-positions: {}
+    #     args:
+    #       url: http://localhost:9200
+    #       index:
+    #         prefix: taskite
+    #         schema-version: 1
+    #         retention:
+    #           enabled: false
+    #           manage-policy: true
+    #           policy-name: ""
+    #           minimum-age: 30d
+    #           apply-to-existing-indices: false
+    #         create-template: true
+    #         # Omit shard/replica counts to use Elasticsearch defaults.
+    #         number-of-shards: 3
+    #         number-of-replicas: 0
+    #         command: false
+    #         event: true
+    #         rejection: false
+    #         records:
+    #           command-distribution: true
+    #           job-subscription: true
+    #           job-subscription-deletion: true
+    #           job: true
+    #           job-batch: true
+    #           job-yield: true
+    #           incident: true
+    #           variable: true
+    #           variable-document: true
+    #       bulk-size: 1000
+    #       # Hard UTF-8 NDJSON request limit; oversized records are retained for retry.
+    #       bulk-bytes: 5242880
+    #       response-bytes: 16777216
+    #       retry-delay: PT1S
+    #       retry-max-delay: PT30S
+    #       blocked-retry-delay: PT30S
+    #       flush-interval: PT1S
+    #       request-timeout: PT10S

@@ -15,6 +15,7 @@ package io.taskite.placementdriver.runtime;
 
 import com.alipay.sofa.jraft.util.Endpoint;
 import io.micrometer.core.instrument.MeterRegistry;
+import io.micrometer.core.instrument.Tags;
 import io.taskite.broker.client.BrokerClient;
 import io.taskite.broker.client.BrokerClientConfig;
 import io.taskite.broker.client.impl.BrokerClientImpl;
@@ -23,6 +24,8 @@ import io.taskite.cluster.raft.RaftPartition;
 import io.taskite.cluster.raft.RaftPeer;
 import io.taskite.cluster.raft.RaftRole;
 import io.taskite.cluster.raft.jraft.runtime.JRaftServer;
+import io.taskite.exporter.runtime.ExporterPartitionRuntime;
+import io.taskite.exporter.runtime.ExporterRepository;
 import io.taskite.placementdriver.PlacementDriverConfiguration;
 import io.taskite.placementdriver.PlacementDriverPeer;
 import io.taskite.placementdriver.processing.PlacementDriverProcessorDependencies;
@@ -74,6 +77,7 @@ public final class PlacementDriverRaftRuntime implements AutoCloseable {
   private static final int PARTITION_ID = 1;
 
   private final TypedEventRegistry eventRegistry;
+  private final ExporterRepository exporters;
   private final PlacementDriverConfiguration config;
   private final int httpPort;
   private final int grpcPort;
@@ -164,6 +168,7 @@ public final class PlacementDriverRaftRuntime implements AutoCloseable {
         meterRegistry == null
             ? SnapshotMetrics.Factory.noop()
             : partitionId -> new MicrometerSnapshotMetrics(meterRegistry, CLUSTER_ID, partitionId);
+    exporters = new ExporterRepository(config.exporters());
     final StreamPartitionDependencies dependencies =
         new StreamPartitionDependencies(
             Protocol.PLACEMENT_DRIVER_CLUSTER_KEY,
@@ -202,7 +207,16 @@ public final class PlacementDriverRaftRuntime implements AutoCloseable {
             snapshotMetricsFactory,
             ignored ->
                 new PartitionRequestLimiter<>(
-                    config.backpressure(), PlacementDriverBackpressure::isExempt));
+                    config.backpressure(), PlacementDriverBackpressure::isExempt),
+            new ExporterPartitionRuntime(
+                Protocol.PLACEMENT_DRIVER_CLUSTER_KEY,
+                CLUSTER_ID,
+                PARTITION_ID,
+                config.exporters(),
+                exporters,
+                meterRegistry,
+                eventRegistry,
+                Tags.of("pd_node", config.nodeId())));
     final StreamPartitionConfig partitionConfig =
         StreamPartitionConfig.builder(
                 CLUSTER_ID, PARTITION_ID, config.nodeId(), config.storage().dataDir())
@@ -488,7 +502,11 @@ public final class PlacementDriverRaftRuntime implements AutoCloseable {
       raftGroup.close();
       LOG.info("closed RocksDB runtime database for placement-driver member {}", config.nodeId());
     } finally {
-      jraftServer.close();
+      try {
+        exporters.close();
+      } finally {
+        jraftServer.close();
+      }
     }
   }
 }

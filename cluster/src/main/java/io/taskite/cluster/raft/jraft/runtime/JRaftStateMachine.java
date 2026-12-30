@@ -34,6 +34,7 @@ import io.taskite.cluster.raft.jraft.membership.JRaftExecutionAuthority;
 import io.taskite.cluster.raft.jraft.membership.JRaftSnapshotElectionCertificate;
 import io.taskite.cluster.raft.log.PersistedRaftRecord;
 import io.taskite.cluster.raft.log.RaftLogListener;
+import io.taskite.snapshot.SnapshotNotReadyException;
 import io.taskite.snapshot.SnapshotStateBackend;
 import java.io.IOException;
 import java.nio.ByteBuffer;
@@ -159,6 +160,10 @@ public final class JRaftStateMachine extends StateMachineAdapter {
         Objects.requireNonNull(processedPositionSupplier, "processedPositionSupplier");
   }
 
+  public long appliedPosition() {
+    return processedPositionSupplier.getAsLong();
+  }
+
   @Override
   public void onApply(final Iterator it) {
     while (it.hasNext()) {
@@ -241,13 +246,33 @@ public final class JRaftStateMachine extends StateMachineAdapter {
       final Path snapshotRoot = Path.of(writer.getPath());
       final Path checkpointDir = snapshotRoot.resolve(CHECKPOINT_DIR);
       snapshotBackend.save(checkpointDir);
+      // Freeze certificates while the FSM still owns the selected Raft boundary.
+      saveElectionCertificate(writer);
+      saveExecutionAuthority(writer);
+      snapshotBackend.executeSnapshotPreparation(
+          () ->
+              completeSnapshotSave(
+                  writer, done, snapshotRoot, checkpointDir, committedApplicationPosition));
+    } catch (final Exception e) {
+      LOG.error("Group {} failed to capture snapshot", groupId, e);
+      done.run(new Status(RaftError.EIO, "failed to capture snapshot: %s", e.getMessage()));
+    }
+  }
+
+  private void completeSnapshotSave(
+      SnapshotWriter writer,
+      Closure done,
+      Path snapshotRoot,
+      Path checkpointDir,
+      long committedApplicationPosition) {
+    try {
+      snapshotBackend.prepareSnapshot(checkpointDir, committedApplicationPosition);
+      snapshotBackend.validateSnapshot(checkpointDir, committedApplicationPosition);
       // The source-command cursor in RocksDB differs from the last consumed event position.
       // Preserve the log high-water as well so a restored sequencer cannot reuse old positions.
       Files.writeString(
           snapshotRoot.resolve(APPLICATION_POSITION_FILE),
           Long.toString(committedApplicationPosition));
-      saveElectionCertificate(writer);
-      saveExecutionAuthority(writer);
       // Register every checkpoint file (relative to the writer path) so jraft replicates them to
       // lagging followers via InstallSnapshot. Nested names (rocksdb/<file>) are honoured — jraft's
       // copier recreates parent directories on the receiving side.
@@ -273,6 +298,9 @@ public final class JRaftStateMachine extends StateMachineAdapter {
       snapshotSaveGeneration.incrementAndGet();
       LOG.info("Group {} saved snapshot checkpoint under {}", groupId, checkpointDir);
       done.run(Status.OK());
+    } catch (final SnapshotNotReadyException e) {
+      LOG.debug("Group {} snapshot deferred: {}", groupId, e.getMessage());
+      done.run(new Status(RaftError.EBUSY, "snapshot retention barrier: %s", e.getMessage()));
     } catch (final Exception e) {
       LOG.error("Group {} failed to save snapshot", groupId, e);
       done.run(new Status(RaftError.EIO, "failed to save snapshot: %s", e.getMessage()));
@@ -302,6 +330,10 @@ public final class JRaftStateMachine extends StateMachineAdapter {
         LOG.error("Group {} snapshot missing checkpoint dir {}", groupId, checkpointDir);
         return false;
       }
+      final Path savedPosition = Path.of(reader.getPath()).resolve(APPLICATION_POSITION_FILE);
+      snapshotBackend.validateSnapshot(
+          checkpointDir,
+          Files.exists(savedPosition) ? Long.parseLong(Files.readString(savedPosition).trim()) : 0);
       snapshotBackend.beforeLoad().join();
       snapshotBackend.load(checkpointDir);
       snapshotPosition.set(0L);
@@ -318,7 +350,8 @@ public final class JRaftStateMachine extends StateMachineAdapter {
       final long snapshotIndex = meta == null ? 0 : meta.getLastIncludedIndex();
       final long snapshotTerm = meta == null ? currentTerm.get() : meta.getLastIncludedTerm();
       final long snapshotSizeBytes = directorySize(checkpointDir);
-      snapshotBackend.onLoadCompleted(checkpointDir, snapshotIndex, snapshotTerm);
+      snapshotBackend.onLoadCompleted(
+          checkpointDir, snapshotIndex, snapshotTerm, snapshotPosition.get());
       lastSavedSnapshotIndex.set(snapshotIndex);
       lastSavedSnapshotTerm.set(snapshotTerm);
       lastSavedSnapshotSizeBytes.set(snapshotSizeBytes);

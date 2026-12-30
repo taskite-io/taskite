@@ -23,6 +23,7 @@ import com.alipay.sofa.jraft.storage.RaftMetaStorage;
 import com.alipay.sofa.jraft.storage.SnapshotStorage;
 import com.alipay.sofa.jraft.util.Endpoint;
 import io.taskite.cluster.raft.jraft.runtime.JRaftSnapshotStorage;
+import io.taskite.snapshot.SnapshotStateBackend;
 import java.util.Objects;
 
 /** Wraps only JRaft log storage and delegates every other service to the default factory. */
@@ -30,6 +31,7 @@ public final class MeasuringJRaftServiceFactory implements JRaftServiceFactory {
   private final JRaftServiceFactory delegate = DefaultJRaftServiceFactory.newInstance();
   private final JRaftSnapshotProgress progress;
   private final Endpoint snapshotEndpoint;
+  private final SnapshotStateBackend snapshotBackend;
 
   public MeasuringJRaftServiceFactory(final JRaftSnapshotProgress progress) {
     this(progress, null);
@@ -37,8 +39,16 @@ public final class MeasuringJRaftServiceFactory implements JRaftServiceFactory {
 
   public MeasuringJRaftServiceFactory(
       final JRaftSnapshotProgress progress, final Endpoint snapshotEndpoint) {
+    this(progress, snapshotEndpoint, null);
+  }
+
+  public MeasuringJRaftServiceFactory(
+      final JRaftSnapshotProgress progress,
+      final Endpoint snapshotEndpoint,
+      SnapshotStateBackend snapshotBackend) {
     this.progress = Objects.requireNonNull(progress, "progress");
     this.snapshotEndpoint = snapshotEndpoint;
+    this.snapshotBackend = snapshotBackend;
   }
 
   @Override
@@ -50,7 +60,7 @@ public final class MeasuringJRaftServiceFactory implements JRaftServiceFactory {
   public SnapshotStorage createSnapshotStorage(final NodeOptions options) {
     return snapshotEndpoint == null
         ? delegate.createSnapshotStorage(options)
-        : new JRaftSnapshotStorage(options, snapshotEndpoint);
+        : new JRaftSnapshotStorage(options, snapshotEndpoint, snapshotBackend);
   }
 
   @Override

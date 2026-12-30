@@ -14,7 +14,9 @@
 package io.taskite.dist;
 
 import java.io.IOException;
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.regex.Pattern;
@@ -25,15 +27,18 @@ import org.springframework.core.Ordered;
 import org.springframework.core.env.ConfigurableEnvironment;
 import org.springframework.core.env.EnumerablePropertySource;
 import org.springframework.core.env.MapPropertySource;
+import org.springframework.core.env.Profiles;
 import org.springframework.core.env.StandardEnvironment;
 import org.springframework.core.io.ClassPathResource;
 
 /**
  * Maps complete public environment names to their YAML paths, including kebab-case and arrays.
  * Packaged profile placeholders are the catalog; external files need not repeat those placeholders.
+ * Runtime scanning only includes active component profiles; exporter entries are bound separately.
  */
 public final class TaskiteEnvironmentPostProcessor implements EnvironmentPostProcessor, Ordered {
   private static final Pattern PLACEHOLDER = Pattern.compile("^\\$\\{(TASKITE_[A-Z0-9_]+):.*}$");
+  private static final String EXPORTERS_PREFIX = "taskite.broker.exporters";
   static final String SOURCE_NAME = "taskiteEnvironment";
   static final String[] PROFILES = {
     "application.yaml", "application-broker.yaml", "application-placement-driver.yaml"
@@ -50,7 +55,7 @@ public final class TaskiteEnvironmentPostProcessor implements EnvironmentPostPro
       return;
     }
     final Map<String, Object> values = new LinkedHashMap<>();
-    catalog()
+    catalog(environment)
         .forEach(
             (path, variable) -> {
               if (path.contains("[0]")
@@ -78,17 +83,47 @@ public final class TaskiteEnvironmentPostProcessor implements EnvironmentPostPro
   }
 
   static Map<String, String> catalog() {
+    return catalog(List.of(PROFILES));
+  }
+
+  static Map<String, String> catalog(final ConfigurableEnvironment environment) {
+    final List<String> profiles = new ArrayList<>();
+    profiles.add("application.yaml");
+    if (environment.acceptsProfiles(Profiles.of("broker"))) {
+      profiles.add("application-broker.yaml");
+    }
+    if (environment.acceptsProfiles(Profiles.of("placement-driver"))) {
+      profiles.add("application-placement-driver.yaml");
+    }
+    return catalog(profiles);
+  }
+
+  private static Map<String, String> catalog(final List<String> profiles) {
     final Map<String, String> catalog = new LinkedHashMap<>();
     final var loader = new YamlPropertySourceLoader();
     try {
-      for (final String profile : PROFILES) {
+      for (final String profile : profiles) {
         for (final var source : loader.load(profile, new ClassPathResource(profile))) {
           final var properties = (EnumerablePropertySource<?>) source;
           for (final String path : properties.getPropertyNames()) {
             if (!path.startsWith("taskite.")) {
               continue;
             }
-            final var matcher = PLACEHOLDER.matcher(String.valueOf(properties.getProperty(path)));
+            // Exporter IDs and arguments are a dynamic map, including flattened YAML leaves.
+            if (path.equals("taskite.pd.exporters")
+                || path.startsWith("taskite.pd.exporters.")
+                || path.startsWith("taskite.pd.exporters[")
+                || path.equals(EXPORTERS_PREFIX)
+                || path.startsWith(EXPORTERS_PREFIX + ".")
+                || path.startsWith(EXPORTERS_PREFIX + "[")) {
+              continue;
+            }
+            final Object value = properties.getProperty(path);
+            // Map-valued defaults are outside the fixed ENV catalog.
+            if (value instanceof Map<?, ?>) {
+              continue;
+            }
+            final var matcher = PLACEHOLDER.matcher(String.valueOf(value));
             if (!matcher.matches()) {
               throw new IllegalStateException(
                   "public configuration needs an ENV placeholder: " + path);

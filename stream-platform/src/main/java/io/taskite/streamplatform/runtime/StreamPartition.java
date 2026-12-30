@@ -278,6 +278,7 @@ public final class StreamPartition implements AutoCloseable {
     if (started) {
       transitionToInactive().join();
     }
+    runtime.processing().transition().close();
     runtime.processing().logStream().close();
     raftPartition.close();
     runtime.processing().storage().close();

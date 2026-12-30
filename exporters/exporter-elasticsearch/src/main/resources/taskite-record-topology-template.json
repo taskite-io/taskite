@@ -1,0 +1,281 @@
+{
+  "version": 2,
+  "priority": 20,
+  "index_patterns": [
+    "{{prefix}}-topology-*"
+  ],
+  "composed_of": [
+    "{{prefix}}"
+  ],
+  "template": {
+    "aliases": {
+      "{{prefix}}-topology": {}
+    },
+    "mappings": {
+      "dynamic": "strict",
+      "properties": {
+        "value": {
+          "type": "object",
+          "dynamic": "strict",
+          "properties": {
+            "clusterId": {
+              "type": "keyword",
+              "ignore_above": 8191
+            },
+            "changeId": {
+              "type": "keyword",
+              "ignore_above": 8191
+            },
+            "requestedAtEpochMillis": {
+              "type": "date",
+              "format": "epoch_millis"
+            },
+            "queryType": {
+              "type": "keyword",
+              "ignore_above": 8191
+            },
+            "scope": {
+              "type": "keyword",
+              "ignore_above": 8191
+            },
+            "view": {
+              "type": "keyword",
+              "ignore_above": 8191
+            },
+            "changeKind": {
+              "type": "keyword",
+              "ignore_above": 8191
+            },
+            "requestingMemberId": {
+              "type": "keyword",
+              "ignore_above": 8191
+            },
+            "requestingHost": {
+              "type": "keyword",
+              "ignore_above": 8191
+            },
+            "requestingHttpPort": {
+              "type": "integer"
+            },
+            "requestingGrpcPort": {
+              "type": "integer"
+            },
+            "requestingCommitIndex": {
+              "type": "long"
+            },
+            "requestingLastApplied": {
+              "type": "long"
+            },
+            "requestingLastLogIndex": {
+              "type": "long"
+            },
+            "responseValue": {
+              "type": "object",
+              "enabled": false
+            },
+            "updateType": {
+              "type": "keyword",
+              "ignore_above": 8191
+            },
+            "localMemberId": {
+              "type": "keyword",
+              "ignore_above": 8191
+            },
+            "leaderId": {
+              "type": "keyword",
+              "ignore_above": 8191
+            },
+            "leaderEndpoint": {
+              "type": "keyword",
+              "ignore_above": 8191
+            },
+            "term": {
+              "type": "long"
+            },
+            "configurationEpoch": {
+              "type": "long"
+            },
+            "members": {
+              "type": "object",
+              "dynamic": "strict",
+              "properties": {
+                "memberId": {
+                  "type": "keyword",
+                  "ignore_above": 8191
+                },
+                "endpoint": {
+                  "type": "keyword",
+                  "ignore_above": 8191
+                },
+                "role": {
+                  "type": "keyword",
+                  "ignore_above": 8191
+                },
+                "self": {
+                  "type": "boolean"
+                },
+                "host": {
+                  "type": "keyword",
+                  "ignore_above": 8191
+                },
+                "httpPort": {
+                  "type": "integer"
+                },
+                "grpcPort": {
+                  "type": "integer"
+                },
+                "raftPort": {
+                  "type": "integer"
+                },
+                "status": {
+                  "type": "keyword",
+                  "ignore_above": 8191
+                },
+                "incarnationId": {
+                  "type": "keyword",
+                  "ignore_above": 8191
+                },
+                "endpointEpoch": {
+                  "type": "long"
+                },
+                "commitIndex": {
+                  "type": "long"
+                },
+                "lastApplied": {
+                  "type": "long"
+                },
+                "lastLogIndex": {
+                  "type": "long"
+                },
+                "readyForPromotion": {
+                  "type": "boolean"
+                }
+              }
+            },
+            "partitionId": {
+              "type": "integer"
+            },
+            "revision": {
+              "type": "long"
+            },
+            "cursorPartition": {
+              "type": "integer"
+            },
+            "cursorCluster": {
+              "type": "keyword",
+              "ignore_above": 8191
+            },
+            "dueAt": {
+              "type": "long"
+            },
+            "coordinatedAt": {
+              "type": "long"
+            },
+            "finished": {
+              "type": "boolean"
+            },
+            "observingSubmit": {
+              "type": "boolean"
+            },
+            "resources": {
+              "type": "object",
+              "dynamic": "strict",
+              "properties": {
+                "clusterId": {
+                  "type": "keyword",
+                  "ignore_above": 8191
+                },
+                "partitionId": {
+                  "type": "integer"
+                }
+              }
+            },
+            "clusterKey": {
+              "type": "long"
+            },
+            "clusterSize": {
+              "type": "integer"
+            },
+            "partitionSize": {
+              "type": "integer"
+            },
+            "replicationFactor": {
+              "type": "integer"
+            },
+            "voterRoster": {
+              "type": "keyword",
+              "ignore_above": 8191
+            },
+            "removedBrokers": {
+              "type": "keyword",
+              "ignore_above": 8191
+            },
+            "sourceTopologyVersion": {
+              "type": "long"
+            },
+            "sourceClusterSize": {
+              "type": "integer"
+            },
+            "sourcePartitionSize": {
+              "type": "integer"
+            },
+            "sourceReplicationFactor": {
+              "type": "integer"
+            },
+            "sourceVoterRoster": {
+              "type": "keyword",
+              "ignore_above": 8191
+            },
+            "encodedChangePlans": {
+              "type": "keyword",
+              "ignore_above": 8191
+            },
+            "rosterManaged": {
+              "type": "boolean"
+            },
+            "adminOperation": {
+              "type": "keyword",
+              "ignore_above": 8191
+            },
+            "requestedBrokerAdditions": {
+              "type": "keyword",
+              "ignore_above": 8191
+            },
+            "requestedBrokerRemovals": {
+              "type": "keyword",
+              "ignore_above": 8191
+            },
+            "requestedBrokerCount": {
+              "type": "integer"
+            },
+            "requestedPartitionCount": {
+              "type": "integer"
+            },
+            "requestedReplicationFactor": {
+              "type": "integer"
+            },
+            "requestedPartitionId": {
+              "type": "integer"
+            },
+            "confirmation": {
+              "type": "keyword",
+              "ignore_above": 8191
+            },
+            "fencingProof": {
+              "type": "keyword",
+              "ignore_above": 8191
+            },
+            "survivorBrokerId": {
+              "type": "keyword",
+              "ignore_above": 8191
+            },
+            "outcome": {
+              "type": "keyword",
+              "ignore_above": 8191
+            }
+          }
+        }
+      }
+    }
+  }
+}

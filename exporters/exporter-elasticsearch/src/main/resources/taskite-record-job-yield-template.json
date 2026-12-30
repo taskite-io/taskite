@@ -1,0 +1,160 @@
+{
+  "version": 1,
+  "priority": 20,
+  "index_patterns": [
+    "{{prefix}}-job_yield-*"
+  ],
+  "composed_of": [
+    "{{prefix}}"
+  ],
+  "template": {
+    "aliases": {
+      "{{prefix}}-job-yield": {}
+    },
+    "mappings": {
+      "dynamic": "strict",
+      "properties": {
+        "value": {
+          "type": "object",
+          "dynamic": "strict",
+          "properties": {
+            "yieldId": {
+              "type": "long"
+            },
+            "workerLeaseToken": {
+              "type": "long"
+            },
+            "releasedJobCount": {
+              "type": "long"
+            },
+            "dispatchAttemptId": {
+              "type": "long"
+            },
+            "previousSyncCursor": {
+              "type": "long"
+            },
+            "syncCursor": {
+              "type": "long"
+            },
+            "partitionId": {
+              "type": "integer"
+            },
+            "attempts": {
+              "type": "integer"
+            },
+            "timestampEpochMillis": {
+              "type": "date",
+              "format": "epoch_millis"
+            },
+            "nextAttemptAtEpochMillis": {
+              "type": "date",
+              "format": "epoch_millis"
+            },
+            "clusterId": {
+              "type": "keyword",
+              "ignore_above": 8191
+            },
+            "tenantId": {
+              "type": "keyword",
+              "ignore_above": 8191
+            },
+            "workerId": {
+              "type": "keyword",
+              "ignore_above": 8191
+            },
+            "reason": {
+              "type": "keyword",
+              "ignore_above": 8191
+            },
+            "status": {
+              "type": "keyword",
+              "ignore_above": 8191
+            },
+            "pauseReason": {
+              "type": "keyword",
+              "ignore_above": 8191
+            },
+            "lastError": {
+              "type": "text"
+            },
+            "syncComplete": {
+              "type": "boolean"
+            },
+            "sessions": {
+              "type": "nested",
+              "dynamic": "strict",
+              "properties": {
+                "yieldId": {
+                  "type": "long"
+                },
+                "workerLeaseToken": {
+                  "type": "long"
+                },
+                "releasedJobCount": {
+                  "type": "long"
+                },
+                "dispatchAttemptId": {
+                  "type": "long"
+                },
+                "previousSyncCursor": {
+                  "type": "long"
+                },
+                "syncCursor": {
+                  "type": "long"
+                },
+                "partitionId": {
+                  "type": "integer"
+                },
+                "attempts": {
+                  "type": "integer"
+                },
+                "timestampEpochMillis": {
+                  "type": "date",
+                  "format": "epoch_millis"
+                },
+                "nextAttemptAtEpochMillis": {
+                  "type": "date",
+                  "format": "epoch_millis"
+                },
+                "clusterId": {
+                  "type": "keyword",
+                  "ignore_above": 8191
+                },
+                "tenantId": {
+                  "type": "keyword",
+                  "ignore_above": 8191
+                },
+                "workerId": {
+                  "type": "keyword",
+                  "ignore_above": 8191
+                },
+                "reason": {
+                  "type": "keyword",
+                  "ignore_above": 8191
+                },
+                "status": {
+                  "type": "keyword",
+                  "ignore_above": 8191
+                },
+                "pauseReason": {
+                  "type": "keyword",
+                  "ignore_above": 8191
+                },
+                "lastError": {
+                  "type": "text"
+                },
+                "syncComplete": {
+                  "type": "boolean"
+                },
+                "sessions": {
+                  "type": "object",
+                  "enabled": false
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

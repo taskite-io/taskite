@@ -1,0 +1,70 @@
+{
+  "version": 1,
+  "priority": 20,
+  "index_patterns": [
+    "{{prefix}}-timer-*"
+  ],
+  "composed_of": [
+    "{{prefix}}"
+  ],
+  "template": {
+    "aliases": {
+      "{{prefix}}-timer": {}
+    },
+    "mappings": {
+      "dynamic": "strict",
+      "properties": {
+        "value": {
+          "type": "object",
+          "dynamic": "strict",
+          "properties": {
+            "clusterId": {
+              "type": "keyword",
+              "ignore_above": 8191
+            },
+            "tenantId": {
+              "type": "keyword",
+              "ignore_above": 8191
+            },
+            "name": {
+              "type": "keyword",
+              "ignore_above": 8191
+            },
+            "type": {
+              "type": "keyword",
+              "ignore_above": 8191
+            },
+            "expression": {
+              "type": "keyword",
+              "ignore_above": 8191
+            },
+            "jobTypes": {
+              "type": "keyword",
+              "ignore_above": 8191
+            },
+            "timeZone": {
+              "type": "keyword",
+              "ignore_above": 8191
+            },
+            "variables": {
+              "type": "text"
+            },
+            "dueDate": {
+              "type": "date",
+              "format": "epoch_millis"
+            },
+            "occurrence": {
+              "type": "long"
+            },
+            "partitionId": {
+              "type": "integer"
+            },
+            "repetitions": {
+              "type": "integer"
+            }
+          }
+        }
+      }
+    }
+  }
+}

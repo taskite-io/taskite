@@ -16,6 +16,7 @@ package io.taskite.state;
 import io.taskite.db.TaskiteDb;
 import io.taskite.db.impl.rocksdb.TaskiteTransactionDb;
 import io.taskite.protocol.EnumValue;
+import io.taskite.state.exporter.ExporterState;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
@@ -49,6 +50,7 @@ public final class PartitionStorage implements AutoCloseable {
   private final OptimisticTransactionDB runtimeDb;
   private final ColumnFamilyHandle defaultColumnFamily;
   private final TaskiteTransactionDb<?> transactionDb;
+  private final ReadOnlyStateStore committedState;
 
   public PartitionStorage(final Path runtimeDirectory) {
     try {
@@ -66,9 +68,20 @@ public final class PartitionStorage implements AutoCloseable {
               runtimeOptions, runtimeDirectory.toString(), columnFamilies, handles);
       defaultColumnFamily = handles.get(0);
       transactionDb = new TaskiteTransactionDb<>(runtimeDb, defaultColumnFamily);
+      committedState = new ReadOnlyStateStore(runtimeDb);
     } catch (final Exception e) {
       throw new IllegalStateException("failed to open partition storage at " + runtimeDirectory, e);
     }
+  }
+
+  /** Reads only committed confirmations, independently of the applier's transaction. */
+  public ExporterState getExporterState() {
+    return committedState.getExporterState();
+  }
+
+  /** Opens an independent checkpoint view; the caller must close it. */
+  public ReadOnlyStateStore openCheckpoint(Path path) {
+    return new ReadOnlyStateStore(path);
   }
 
   public RocksDB runtimeDb() {

@@ -105,6 +105,7 @@ taskite:
       # Raft election timeout for Broker partition groups.
       election-timeout: ${TASKITE_BROKER_CONSENSUS_ELECTION_TIMEOUT:5s}
     processing:
+      # Batching is independent of exporter I/O.
       # Maximum commands processed in one state transaction; 1 disables command batching.
       max-commands-in-batch: ${TASKITE_BROKER_PROCESSING_MAX_COMMANDS_IN_BATCH:1}
       # Soft record-count admission budget for a batch; zero disables this budget.
@@ -141,5 +142,52 @@ taskite:
       fixed:
         # Constant maximum number of concurrent requests per partition.
         limit: ${TASKITE_BROKER_BACKPRESSURE_FIXED_LIMIT:20}
+    # Dynamic IDs and plugin arguments are configured in external YAML or full taskite.* CLI paths.
+    exporters:
+      elasticsearch:
+        class-name: io.taskite.exporter.elasticsearch.ElasticsearchExporter
+        # Explicit per-partition snapshot boundary for new IDs accepting a historical gap.
+        start-positions: { }
+        args:
+          bulk-size: 1000
+          # Hard UTF-8 NDJSON request limit; oversized records fail without advancing position.
+          bulk-bytes: 5242880
+          response-bytes: 16777216
+          retry-delay: PT1S
+          retry-max-delay: PT30S
+          blocked-retry-delay: PT30S
+          flush-interval: PT1S
+          request-timeout: PT10S
+
+          url: http://localhost:9200
+          index:
+            prefix: taskite-broker-record
+            schema-version: 1
+            retention:
+              enabled: false
+              manage-policy: true
+              policy-name: ""
+              minimum-age: 30d
+              apply-to-existing-indices: false
+            create-template: true
+
+            # Omit shard/replica counts to use Elasticsearch defaults.
+            number-of-shards: 3
+            number-of-replicas: 0
+
+            command: false
+            event: true
+            rejection: false
+
+            records:
+              command-distribution: true
+              job-subscription: true
+              job-subscription-deletion: true
+              job: true
+              job-batch: true
+              job-yield: true
+              incident: true
+              variable: true
+              variable-document: true
     # Broker version reported during registration.
     version: ${TASKITE_BROKER_VERSION:0.1.0-SNAPSHOT}

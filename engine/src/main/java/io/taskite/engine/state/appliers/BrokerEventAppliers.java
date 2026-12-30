@@ -14,6 +14,8 @@
 package io.taskite.engine.state.appliers;
 
 import io.taskite.engine.state.mutable.MutableProcessingState;
+import io.taskite.exporter.runtime.ExporterPositionUpdatedApplier;
+import io.taskite.protocol.record.intent.broker.ExporterPositionIntent;
 import io.taskite.protocol.record.intent.broker.IncidentIntent;
 import io.taskite.protocol.record.intent.broker.JobBatchIntent;
 import io.taskite.protocol.record.intent.broker.JobIntent;
@@ -31,6 +33,9 @@ public final class BrokerEventAppliers {
   public static EventAppliers create(final MutableProcessingState state) {
     final var appliers =
         new EventAppliers()
+            .register(
+                ExporterPositionIntent.UPDATED,
+                new ExporterPositionUpdatedApplier(state.getExporterState()))
             .register(
                 JobYieldIntent.INDEX_MIGRATED, new WorkerIndexMigratedApplier(state.getJobState()))
             .register(

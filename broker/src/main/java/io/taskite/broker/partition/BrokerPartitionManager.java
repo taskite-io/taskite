@@ -21,6 +21,7 @@ import io.taskite.cluster.raft.RaftRole;
 import io.taskite.cluster.raft.group.PartitionGroupDescriptor;
 import io.taskite.cluster.raft.group.PartitionGroupManager;
 import io.taskite.cluster.raft.jraft.runtime.JRaftServer;
+import io.taskite.exporter.runtime.ExporterRepository;
 import io.taskite.scheduler.ActorScheduler;
 import io.taskite.streamplatform.runtime.StreamPartition;
 import io.taskite.topology.BrokerEndpoint;
@@ -51,6 +52,7 @@ public final class BrokerPartitionManager implements AutoCloseable {
   private final Path dataRootDirectory;
   private final boolean remoteReplication;
   private final PartitionGroupManager<StreamPartition> groups;
+  private final ExporterRepository exporters;
   private final Set<Integer> awaitingAssignments = new HashSet<>();
   private final Map<Integer, Long> pendingCreations = new LinkedHashMap<>();
   private volatile ClusterTopology topology;
@@ -61,6 +63,7 @@ public final class BrokerPartitionManager implements AutoCloseable {
       final ActorScheduler scheduler,
       final MeterRegistry meterRegistry) {
     Objects.requireNonNull(config, "config");
+    exporters = new ExporterRepository(config.exporters());
     localBrokerId = config.localBrokerId();
     localHost = config.network().host();
     localRaftPort = config.network().raftPort();
@@ -78,7 +81,7 @@ public final class BrokerPartitionManager implements AutoCloseable {
               // reuse its superseded raft log/meta/snapshot — quarantine it and rejoin empty.
               BrokerPartitionRecoveryGuard.quarantineIfStale(groupDir, descriptor.recoveryEpoch());
               return BrokerPartitionServices.createGroup(
-                  descriptor, groupDir, config, jraftServer, scheduler, meterRegistry);
+                  descriptor, groupDir, config, jraftServer, scheduler, meterRegistry, exporters);
             },
             (existing, descriptor) -> {
               // Q7: a topology refresh that carries a newer recovery epoch than this broker has
@@ -206,7 +209,11 @@ public final class BrokerPartitionManager implements AutoCloseable {
 
   @Override
   public void close() {
-    groups.close();
+    try {
+      groups.close();
+    } finally {
+      exporters.close();
+    }
   }
 
   /**

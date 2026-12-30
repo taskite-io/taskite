@@ -31,7 +31,7 @@ import io.taskite.protocol.ColumnFamilies;
  * or rolls back. Reads inside the transaction see its own uncommitted writes (read-your-writes) and
  * the whole apply commits atomically.
  */
-public interface ProcessingStateStore extends AutoCloseable {
+public interface ProcessingStateStore extends ReadableStateStore, AutoCloseable {
 
   /** Creates a typed column family bound to the store's transaction context. */
   <KeyType extends DbKey, ValueType extends DbValue>

@@ -25,6 +25,8 @@ spring:
 taskite:
   # Placement Driver control-plane, consensus, storage and registration settings.
   pd:
+    # PD loads only its own exporters and exports its native committed records.
+    exporters: {}
     # Unique identity of this PD node; also used to derive the default data directory.
     node-id: ${TASKITE_PD_NODE_ID:meta-0}
     network:

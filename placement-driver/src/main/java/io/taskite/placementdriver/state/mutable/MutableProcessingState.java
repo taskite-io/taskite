@@ -32,11 +32,19 @@ import io.taskite.placementdriver.state.topology.DbMemberChangeState;
 import io.taskite.placementdriver.state.topology.DbPlacementDriverTopologyState;
 import io.taskite.placementdriver.state.topology.DbTopologyMembershipChangeState;
 import io.taskite.placementdriver.state.worker.DbWorkerRegistrationState;
+import io.taskite.state.exporter.DbMutableExporterState;
+import io.taskite.state.exporter.MutableExporterState;
 import io.taskite.state.processing.ProcessingStateStore;
 import java.util.Objects;
 import java.util.function.LongSupplier;
 
 public final class MutableProcessingState implements ProcessingState {
+  private final MutableExporterState exporterState;
+
+  public MutableExporterState getExporterState() {
+    return exporterState;
+  }
+
   private final MutableBrokerClusterState brokerClusterState;
   private final MutableBrokerClusterConfigState brokerClusterConfigState;
   private final MutableBrokerRegistrationState brokerRegistrationState;
@@ -94,6 +102,7 @@ public final class MutableProcessingState implements ProcessingState {
       final int changeHistoryLimit,
       final RegistrationPolicy registrationPolicy) {
     final ProcessingStateStore nonNullStorage = Objects.requireNonNull(storage, "storage");
+    exporterState = new DbMutableExporterState(nonNullStorage);
     this.versionSupplier = Objects.requireNonNull(versionSupplier, "versionSupplier");
     this.termSupplier = Objects.requireNonNull(termSupplier, "termSupplier");
     brokerClusterState = new DbBrokerClusterState(nonNullStorage);

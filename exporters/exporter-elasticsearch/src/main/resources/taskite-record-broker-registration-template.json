@@ -1,0 +1,70 @@
+{
+  "version": 1,
+  "priority": 20,
+  "index_patterns": [
+    "{{prefix}}-broker_registration-*"
+  ],
+  "composed_of": [
+    "{{prefix}}"
+  ],
+  "template": {
+    "aliases": {
+      "{{prefix}}-broker-registration": {}
+    },
+    "mappings": {
+      "dynamic": "strict",
+      "properties": {
+        "value": {
+          "type": "object",
+          "dynamic": "strict",
+          "properties": {
+            "clusterId": {
+              "type": "keyword",
+              "ignore_above": 8191
+            },
+            "brokerId": {
+              "type": "keyword",
+              "ignore_above": 8191
+            },
+            "host": {
+              "type": "keyword",
+              "ignore_above": 8191
+            },
+            "version": {
+              "type": "keyword",
+              "ignore_above": 8191
+            },
+            "incarnationId": {
+              "type": "keyword",
+              "ignore_above": 8191
+            },
+            "renewalTimeoutMillis": {
+              "type": "long"
+            },
+            "port": {
+              "type": "integer"
+            },
+            "raftPort": {
+              "type": "integer"
+            },
+            "expectedLastRenewalEpochMillis": {
+              "type": "date",
+              "format": "epoch_millis"
+            },
+            "eventTimestampEpochMillis": {
+              "type": "date",
+              "format": "epoch_millis"
+            },
+            "partitions": {
+              "type": "flattened",
+              "ignore_above": 8191
+            },
+            "preservePartitionObservations": {
+              "type": "boolean"
+            }
+          }
+        }
+      }
+    }
+  }
+}

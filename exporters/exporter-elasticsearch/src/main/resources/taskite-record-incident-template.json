@@ -1,0 +1,40 @@
+{
+  "version": 1,
+  "priority": 20,
+  "index_patterns": [
+    "{{prefix}}-incident-*"
+  ],
+  "composed_of": [
+    "{{prefix}}"
+  ],
+  "template": {
+    "aliases": {
+      "{{prefix}}-incident": {}
+    },
+    "mappings": {
+      "dynamic": "strict",
+      "properties": {
+        "value": {
+          "type": "object",
+          "dynamic": "strict",
+          "properties": {
+            "tenantId": {
+              "type": "keyword",
+              "ignore_above": 8191
+            },
+            "errorType": {
+              "type": "keyword",
+              "ignore_above": 8191
+            },
+            "jobKey": {
+              "type": "long"
+            },
+            "errorMessage": {
+              "type": "text"
+            }
+          }
+        }
+      }
+    }
+  }
+}

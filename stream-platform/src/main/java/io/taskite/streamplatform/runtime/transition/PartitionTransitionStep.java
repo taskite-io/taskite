@@ -22,6 +22,7 @@ import io.taskite.scheduler.future.ActorFuture;
  * services.
  */
 public interface PartitionTransitionStep {
+  default void close() {}
 
   /**
    * Fired immediately when a new raft role is known, on every step, before prepare/transition work.

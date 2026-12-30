@@ -14,9 +14,12 @@
 package io.taskite.dist.broker;
 
 import io.taskite.broker.BrokerConfig;
+import io.taskite.exporter.runtime.ExporterConfiguration;
 import io.taskite.streamplatform.api.backpressure.BackpressureConfiguration;
 import java.nio.file.Path;
 import java.time.Duration;
+import java.util.LinkedHashMap;
+import java.util.Map;
 import java.util.Objects;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 import org.springframework.boot.context.properties.bind.ConstructorBinding;
@@ -36,6 +39,15 @@ public final class BrokerConfiguration {
   private BackpressureConfiguration backpressure = BackpressureConfiguration.defaults();
   private String version = "0.1.0-SNAPSHOT";
   private WorkerJobLeaseToken workerJobLeaseToken = new WorkerJobLeaseToken(true);
+  private Map<String, ExporterConfiguration> exporters = new LinkedHashMap<>();
+
+  public Map<String, ExporterConfiguration> getExporters() {
+    return exporters;
+  }
+
+  public void setExporters(Map<String, ExporterConfiguration> value) {
+    exporters = value == null ? new LinkedHashMap<>() : new LinkedHashMap<>(value);
+  }
 
   public WorkerJobLeaseToken getWorkerJobLeaseToken() {
     return workerJobLeaseToken;
@@ -176,7 +188,8 @@ public final class BrokerConfiguration {
                 processing.maxBatchDuration(),
                 processing.maxBatchBytes()),
             workerJobLeaseToken.enabled()),
-        backpressure);
+        backpressure,
+        exporters);
   }
 
   public record Settings(

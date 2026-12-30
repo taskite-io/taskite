@@ -10,6 +10,11 @@
   <name>Taskite Placement Driver</name>
   <dependencies>
     <dependency>
+      <groupId>io.taskite</groupId>
+      <artifactId>exporter-runtime</artifactId>
+      <version>${project.version}</version>
+    </dependency>
+    <dependency>
       <groupId>com.cronutils</groupId>
       <artifactId>cron-utils</artifactId>
     </dependency>

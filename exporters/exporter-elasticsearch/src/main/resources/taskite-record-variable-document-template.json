@@ -1,0 +1,37 @@
+{
+  "version": 1,
+  "priority": 20,
+  "index_patterns": [
+    "{{prefix}}-variable_document-*"
+  ],
+  "composed_of": [
+    "{{prefix}}"
+  ],
+  "template": {
+    "aliases": {
+      "{{prefix}}-variable-document": {}
+    },
+    "mappings": {
+      "dynamic": "strict",
+      "properties": {
+        "value": {
+          "type": "object",
+          "dynamic": "strict",
+          "properties": {
+            "tenantId": {
+              "type": "keyword",
+              "ignore_above": 8191
+            },
+            "variables": {
+              "type": "flattened",
+              "ignore_above": 8191
+            },
+            "jobKey": {
+              "type": "long"
+            }
+          }
+        }
+      }
+    }
+  }
+}

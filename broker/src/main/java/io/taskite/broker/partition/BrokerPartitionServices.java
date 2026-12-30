@@ -19,6 +19,8 @@ import io.taskite.cluster.raft.jraft.runtime.JRaftServer;
 import io.taskite.engine.Engine;
 import io.taskite.engine.metrics.MicrometerEngineMetrics;
 import io.taskite.engine.state.immutable.ProcessingState;
+import io.taskite.exporter.runtime.ExporterPartitionRuntime;
+import io.taskite.exporter.runtime.ExporterRepository;
 import io.taskite.scheduler.ActorScheduler;
 import io.taskite.snapshot.SnapshotLifecycleListener;
 import io.taskite.streamplatform.api.backpressure.BackpressureConfiguration;
@@ -88,7 +90,8 @@ final class BrokerPartitionServices {
       final BrokerPartitionManagerConfig managerConfig,
       final JRaftServer jraftServer,
       final ActorScheduler scheduler,
-      final MeterRegistry meterRegistry) {
+      final MeterRegistry meterRegistry,
+      final ExporterRepository exporters) {
     final var processing = managerConfig.processing();
     final StreamPartitionConfig config =
         StreamPartitionConfig.builder(
@@ -112,11 +115,20 @@ final class BrokerPartitionServices {
         jraftServer,
         scheduler,
         create(
-            managerConfig.clusterKey(),
-            descriptor.groupName(),
-            descriptor.groupId(),
-            meterRegistry,
-            managerConfig.backpressure(),
-            managerConfig.engine().workerJobLeaseTokenEnabled()));
+                managerConfig.clusterKey(),
+                descriptor.groupName(),
+                descriptor.groupId(),
+                meterRegistry,
+                managerConfig.backpressure(),
+                managerConfig.engine().workerJobLeaseTokenEnabled())
+            .withRuntimeExtension(
+                new ExporterPartitionRuntime(
+                    managerConfig.clusterKey(),
+                    descriptor.groupName(),
+                    descriptor.groupId(),
+                    managerConfig.exporters(),
+                    exporters,
+                    meterRegistry,
+                    Engine.eventRegistry())));
   }
 }

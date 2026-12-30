@@ -8,6 +8,8 @@
 
 # Complete CLI properties > named environment variables > external YAML > packaged defaults.
 taskite:
+  # Exporters run only in Broker/PD. Configure their ES response/retry/schema/retention
+  # settings in broker.yaml or placement-driver.yaml; Gateway has no exporter instance.
   gateway:
     network:
       # Environment: TASKITE_GATEWAY_NETWORK_HOST
